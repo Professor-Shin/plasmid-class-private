@@ -149,3 +149,41 @@ export PROJECT CUAIM_ACCOUNT QOS_CPU PART_CPU CPUS_PER_TOOL MAX_PARALLEL \
        PLATON_DB MOB_DB TOOL_RUNTIME SIF_PLATON SIF_MOB PLATON_DB_URL MOB_DB_URL \
        PLASME_REPO_URL PLASME_REPO_REF PLASME_DB_URL PLASME_DB_MD5 PH_DB_URL \
        TIME_ZOU ZOU_CPUS ZOU_MEM
+
+# ============================================================ dataset v2 ======
+# ตัวแปรของ pipeline 03-09 (สร้างชุดข้อมูลใหม่บนเซิร์ฟเวอร์) ดู README-v2.md
+#
+# หลักการ: ทุก stage อ่านจาก snapshot ที่แช่แข็งไว้ ไม่แตะเน็ตซ้ำ ดังนั้นรัน 04-09
+# ซ้ำเมื่อไหร่ก็ได้ชุดข้อมูลเดิม และ snapshot id เข้าไปอยู่ใน run manifest
+: "${SOURCE_SNAPSHOT:=2026-12-06}"
+export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
+# assembly report ~66k ไฟล์ ~1 GB - แยกจาก data/fasta เพราะคนละวงจรชีวิต
+: "${REPORTS_CACHE:=$PROJECT/dataset pipeline1/data/reports_cache}"
+# config ของ pipeline ที่ 03/07/08/09 เรียก (v2 = cap + keep_assembly_together)
+: "${DATASET_CONFIG:=config_v2.yaml}"
+
+# --- การเลือก assembly (06_select.sh) ---
+# เริ่มที่ 1000 ตามบันไดใน PLAN-scaling-ladder.md: องค์ประกอบนิ่งตั้งแต่ N~1000
+# แล้วค่อยกระโดดไป 3000-4000 รอบเดียว ไม่ต้องแวะ 2000
+: "${TARGET_ASSEMBLIES:=1000}"
+: "${MAX_PER_SPECIES:=2}"
+: "${SELECT_SEED:=42}"
+: "${DL_WORKERS:=8}"
+
+# --- core-gene label QC (08_label_qc.sh) ---
+# กฎของ geNomad: replicon ที่มี single-copy core gene >= CORE_GENE_MIN คือ
+# โครโมโซม ไม่ว่าขนาดเท่าไหร่ - แทนกฎขนาดของ PlasmidHunter ที่วัดแล้วว่าทำให้
+# imbalance แย่ลงและตัดโครโมโซม endosymbiont จริงทิ้ง
+: "${GTDB_MARKERS:=$PROJECT/db/gtdb_markers}"
+: "${CORE_GENE_MIN:=2}"
+# separate | plasmid | chromosome | exclude - รายงานทั้งสามแบบคือข้อเสนอในแผน
+: "${CHROMID_POLICY:=separate}"
+: "${N_SHARDS:=8}"
+
+# --- fragment / audit (09_cluster_build.sh) ---
+: "${FRAG_CAP:=8}"                       # ต้องตรงกับ fragments.max_per_replicon
+: "${MIN_TEST_PLASMID_REPLICONS:=300}"   # gate นี้เริ่มผ่านที่ N ~3,500-4,000
+
+export SOURCE_SNAPSHOT REPORTS_CACHE DATASET_CONFIG TARGET_ASSEMBLIES \
+       MAX_PER_SPECIES SELECT_SEED DL_WORKERS GTDB_MARKERS CORE_GENE_MIN \
+       CHROMID_POLICY N_SHARDS FRAG_CAP MIN_TEST_PLASMID_REPLICONS

@@ -1,0 +1,55 @@
+#!/bin/bash -l
+#SBATCH --job-name=cluster-build
+#SBATCH --output=server/logs/cluster-build-%j.out
+#SBATCH --error=server/logs/cluster-build-%j.err
+#SBATCH --partition=cpu
+#SBATCH --qos=cpu40h
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --time=12:00:00
+#
+#   sbatch server/09_cluster_build.sh
+#
+# QC -> cluster -> split -> fragment -> audit, all from the v2 config. The three
+# things that differ from v1 live in that config, not here:
+#   keep_assembly_together: true   an isolate stays in one split (v1 had 112 of
+#                                  500 straddling, putting 90% of test plasmids'
+#                                  own host chromosomes into train)
+#   max_per_replicon: 8            caps how much one replicon can contribute, so
+#                                  class balance follows biology instead of
+#                                  replicon length (1:35.7 -> 1:2.5)
+#   stratify_by: [genus, size]     so train and test are drawn from a comparable
+#                                  mix (v1 genus TVD was 0.639)
+#
+# The gates at the end are not advisory. Every one of them is a defect the v1
+# build shipped and that was only caught by hand afterwards.
+set -euo pipefail
+cd "${SLURM_SUBMIT_DIR:-$PWD}"
+source server/env.sh
+source server/lib.sh
+
+banner "09 cluster / split / fragment"
+cuaim_modules
+cuaim_activate "$ENV_ML"
+
+cd "$PROJECT/dataset pipeline1"
+srun python -u run_pipeline.py --config "$DATASET_CONFIG" --steps 4 5 6 7
+cd "$PROJECT"
+
+banner "09 audit gates"
+set +e
+srun python -u server/_audit_gates.py \
+    --dataset-dir "$DATASET_DIR" \
+    --replicons "$PROJECT/dataset pipeline1/data/metadata/replicons.csv" \
+    --min-test-plasmid-replicons "${MIN_TEST_PLASMID_REPLICONS:-300}" \
+    ${AUDIT_WARN_ONLY:+--warn-only}
+rc=$?
+set -e
+
+if [[ $rc -ne 0 ]]; then
+  echo
+  echo "FATAL: $rc gate ไม่ผ่าน - อย่าเพิ่งเอาชุดข้อมูลนี้ไปใช้" >&2
+  echo "       ถ้าเป็นรอบทดลองที่ N เล็ก ให้ตั้ง AUDIT_WARN_ONLY=1 แล้วอ่านรายงานแทน" >&2
+  exit $rc
+fi
+banner "09 เสร็จ - ชุดข้อมูลผ่าน gate ทั้งหมด"
