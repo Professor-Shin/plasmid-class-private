@@ -81,16 +81,32 @@ echo "    ได้มา $n_got / $N_ACC  (fail=$fail)"
 [[ "$fail" -eq 0 && "$n_got" -eq "$N_ACC" ]] || {
   echo "FATAL: โหลดไม่ครบ - ไม่สร้างไฟล์รวม" >&2; exit 1; }
 
-echo "--- รวมเป็นไฟล์เดียว"
-# Sorted so the concatenation is byte-identical on a rebuild, which is what
-# makes the sha256 below worth recording at all.
-find "$TMP/hmm" -type f | sort | xargs cat > "$TMP/gtdb_markers.hmm"
-
-echo "--- ตรวจว่า HMMER อ่านได้และนับโมเดลได้ครบ"
 cuaim_modules
 cuaim_activate "$ENV_ML"
 HMMSTAT="$ENV_ML/bin/hmmstat"
-[[ -x "$HMMSTAT" ]] || { echo "FATAL: ไม่เจอ $HMMSTAT - ลง hmmer ก่อน (README-v2.md 0.2)" >&2; exit 1; }
+HMMCONVERT="$ENV_ML/bin/hmmconvert"
+for b in "$HMMSTAT" "$HMMCONVERT"; do
+  [[ -x "$b" ]] || { echo "FATAL: ไม่เจอ $b - ลง hmmer ก่อน (README-v2.md 0.2)" >&2; exit 1; }
+done
+
+echo "--- ฟอร์แมตของไฟล์ที่โหลดมา"
+for f in "$TMP"/hmm/*; do head -1 "$f"; done | sort | uniq -c | sed 's/^/    /'
+
+# The two marker sets are not stored in the same format version: GTDB r214 ships
+# the Pfam markers as HMMER3/f (3.3) and the TIGRFAM markers as HMMER3/b (3.0).
+# Concatenating them raw produces a file hmmstat rejects outright with "bad file
+# format", so every model is rewritten through hmmconvert into one version
+# first. Doing it per file also means a bad model is named, instead of the whole
+# concatenation being reported as unreadable.
+echo "--- แปลงเป็นฟอร์แมตเดียวแล้วรวม (เรียงตาม accession เพื่อให้ sha256 เสถียร)"
+: > "$TMP/gtdb_markers.hmm"
+while read -r acc; do
+  "$HMMCONVERT" "$TMP/hmm/$acc" >> "$TMP/gtdb_markers.hmm" 2>"$TMP/err" || {
+    echo "FATAL: hmmconvert อ่าน $acc ไม่ได้ ($(head -1 "$TMP/hmm/$acc"))" >&2
+    sed 's/^/    /' "$TMP/err" >&2; exit 1; }
+done < "$TMP/acc.txt"
+
+echo "--- ตรวจว่า HMMER อ่านได้และนับโมเดลได้ครบ"
 
 n_model=$("$HMMSTAT" "$TMP/gtdb_markers.hmm" | grep -vc '^#')
 echo "    hmmstat นับได้ $n_model โมเดล"
