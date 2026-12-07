@@ -11,21 +11,27 @@
 
 ## 0. ก่อนรัน — 3 อย่างที่ยังไม่พร้อม
 
-### 0.1 ⛔ HMM ของ GTDB ยังไม่มี (บล็อก `08`)
+### 0.1 ✅ HMM ของ GTDB — แก้แล้ว (2026-12-08)
 
-`08_label_qc.sh` ต้องการไฟล์ `$GTDB_MARKERS/gtdb_markers.hmm` ซึ่งคือชุด
-single-copy core gene ของ GTDB (bac120 + ar122) รวมเป็นไฟล์เดียว
+```bash
+bash server/_fetch_gtdb_markers.sh      # login node, ไม่กี่นาที
+```
 
-**ผมยังไม่ได้ยืนยัน URL ที่โหลดได้จริง** ทางเลือกที่ควรตรวจก่อน:
+สร้าง `$GTDB_MARKERS/gtdb_markers.hmm` จาก **bac120 ∪ ar53 = 168 marker**
+ดึงทีละตัวจาก `individual_hmms/` ของ GTDB r214 ตามบัญชีใน
+`{bac120,ar53}_msa_marker_info_r214.tsv`
 
-| ทาง | ข้อดี | ข้อเสีย |
-|---|---|---|
-| GTDB-Tk reference data | เป็นชุดเดียวกับที่ geNomad ใช้ | ใหญ่มาก (หลายสิบ GB) ทั้งที่เราใช้แค่ HMM |
-| CheckM marker sets | เล็กกว่า ติดตั้งง่าย | คนละชุดกับ bac120 เป๊ะ ต้องบันทึกว่าใช้อะไร |
-| ดึง Pfam/TIGRFAM ตาม accession ของ bac120 | เล็กที่สุด ตรงที่สุด | ต้องหา accession list มาก่อน |
+ที่ต้องดึงทีละตัวแทนที่จะใช้ `tigrfam.hmm` (22.7 MB) ทั้งก้อน เพราะไฟล์นั้นคือ
+TIGRFAM 15.0 **ทั้งชุด ~4,400 profile** ไม่ใช่เฉพาะ core marker — และกฎที่เราใช้
+เป็นการ **นับ** ("เจอ core gene ≥ 2 ตัว = โครโมโซม") profile ส่วนเกินจึงไม่ได้แค่
+เพิ่ม noise แต่จะดันพลาสมิดข้าม threshold กลายเป็นโครโมโซม
 
-**ถ้ายังไม่มี ให้ข้าม `08` ไปก่อน** — pipeline ที่เหลือทำงานได้ครบ แค่ไม่มีการ
-ตรวจ chromid ด้วยยีน ซึ่งเป็น 1 ใน 2 ข้อที่รับมาจาก geNomad
+สคริปต์ตรวจให้เองก่อนเขียนไฟล์: โหลดครบ 168 → `hmmstat` นับโมเดลได้ 168 →
+มีบรรทัด `GA` ครบ 168 (ไม่งั้น `--cut_ga` ใน `08` จะพังทั้งไฟล์) แล้วจึง `hmmpress`
+พร้อมเขียน `MANIFEST.txt` มี sha256
+
+> **ชื่อชุด:** เปเปอร์ geNomad กับ `PLAN-dataset-v2.md` เขียนว่า `ar122` ซึ่งเป็นชื่อ
+> ถึง GTDB r202 ตั้งแต่ r207 เปลี่ยนเป็น `ar53` — เจตนาเดียวกัน สมาชิกต่างกัน
 
 ### 0.2 ⛔ `prodigal` / `hmmsearch` ยังไม่อยู่ใน env
 
@@ -60,6 +66,7 @@ ssh cuaim && cd "$PROJECT" && source server/env.sh
 | 05 | `sbatch server/05_ingest.sh` | sbatch | ~20 นาที |
 | 06 | `SIMULATE=1 bash server/06_select.sh` แล้วค่อย `TARGET_ASSEMBLIES=1000 sbatch server/06_select.sh` | sbatch | ~5 นาที |
 | 07 | `nohup bash server/07_fetch_fasta.sh > server/logs/fetch-fasta.txt 2>&1 &` | login | ~1 ชม. ที่ N=1000 |
+| — | `bash server/_fetch_gtdb_markers.sh` | login | ~3 นาที |
 | 08 | `sbatch --array=1-8%5 server/08_label_qc.sh` แล้ว `MERGE=1 sbatch server/08_label_qc.sh` | sbatch | 3–6 ชม. |
 | 09 | `AUDIT_WARN_ONLY=1 sbatch server/09_cluster_build.sh` | sbatch | 3–5 ชม. |
 
@@ -105,7 +112,8 @@ python server/_audit_gates.py --warn-only
 | `_assembly_reports.py` | โหลด + แปลง assembly report | ✅ parser ทดสอบกับไฟล์จริงจาก NCBI แล้ว |
 | `_select_assemblies.py` | เลือก assembly + โหมด `--simulate` | ✅ ทดสอบกับ pool 66,230 จริง |
 | `_audit_gates.py` | 9 gate | ✅ ทดสอบกับชุด 500 จริง (7 ไม่ผ่าน ตามคาด) |
-| `_core_gene_qc.py` | Prodigal + hmmsearch core gene | ❌ **ยังไม่เคยรัน** ต้องมี HMM ก่อน |
+| `_core_gene_qc.py` | Prodigal + hmmsearch core gene | ❌ **ยังไม่เคยรัน** (HMM พร้อมแล้ว) |
+| `_fetch_gtdb_markers.sh` | สร้างชุด HMM 168 marker | ✅ ยืนยัน URL + GA + จำนวนกับเซิร์ฟเวอร์ GTDB แล้ว |
 | `../dataset pipeline1/config_v2.yaml` | config ของ v2 | ✅ โหลดได้ ค่าถูก |
 | `step07_fragments.py` (`max_per_replicon`) | fragment cap | ⚠️ แก้แล้ว ยังไม่ได้รันทั้ง pipeline |
 
@@ -116,8 +124,8 @@ python server/_audit_gates.py --warn-only
 
 ## 4. ที่ยังต้องทำต่อ
 
-1. หา HMM ของ GTDB (§0.1) — บล็อก `08`
-2. ลง `prodigal` + `hmmer` (§0.2)
+1. ~~หา HMM ของ GTDB~~ — ทำแล้ว `_fetch_gtdb_markers.sh` (§0.1)
+2. ~~ลง `prodigal` + `hmmer`~~ — ลงแล้ว 2026-12-08 (prodigal 2.6.3 / hmmer 3.4)
 3. `stratify_by` ใน `step06_split.py` (§0.3) — ถ้า gate TVD ไม่ผ่าน
 4. `10_shard.sh` ชน `MaxArraySize = 1001` เมื่อ test split โตเกิน ~1,000 assembly
 5. `_dataset_facts.py` ยัง hardcode 116 assemblies / 16,944 fragments
