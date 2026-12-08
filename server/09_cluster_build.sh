@@ -18,8 +18,12 @@
 #   max_per_replicon: 8            caps how much one replicon can contribute, so
 #                                  class balance follows biology instead of
 #                                  replicon length (1:35.7 -> 1:2.5)
-#   stratify_by: [genus, size]     so train and test are drawn from a comparable
-#                                  mix (v1 genus TVD was 0.639)
+#
+# The plan also calls for stratify_by: [genus, size], to stop train and test
+# being drawn from different mixes (v1 genus TVD was 0.639). step06_split.py
+# does not implement it yet and config_v2.yaml does not set it, so expect that
+# gate to fail here - run with AUDIT_WARN_ONLY=1 and read the number before
+# deciding whether it is worth writing (README-v2.md 0.3).
 #
 # The gates at the end are not advisory. Every one of them is a defect the v1
 # build shipped and that was only caught by hand afterwards.
@@ -38,8 +42,11 @@ cd "$PROJECT"
 
 banner "09 audit gates"
 set +e
+# $DATASET_DIR is v1's data/dataset_mixed and 11-18/20-22 still read it. Auditing
+# that path here would have reported gates for the dataset this build replaces,
+# while the build's own output sat unexamined in data/dataset_v2.
 srun python -u server/_audit_gates.py \
-    --dataset-dir "$DATASET_DIR" \
+    --dataset-dir "$DATASET_V2_DIR" \
     --replicons "$PROJECT/dataset pipeline1/data/metadata/replicons.csv" \
     --min-test-plasmid-replicons "${MIN_TEST_PLASMID_REPLICONS:-300}" \
     ${AUDIT_WARN_ONLY:+--warn-only}

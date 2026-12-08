@@ -71,18 +71,29 @@ def run_assembly(acc: str, fasta: Path, work: Path, hmm: Path, cpus: int) -> Pat
         # Prodigal needs to train its own model on - the same reason Platon
         # switches to meta mode under 50 kb (tools-baseline/README.md).
         src = fasta
+        decompressed = None
         if fasta.suffix == ".gz":
-            src = work / f"{acc}.fna"
+            src = decompressed = work / f"{acc}.fna"
             if not src.exists():
                 with open(src, "wb") as fh:
                     subprocess.run(["gunzip", "-c", str(fasta)], stdout=fh, check=True)
-        subprocess.run([need("prodigal"), "-m", "-p", "meta", "-q",
-                        "-i", str(src), "-a", str(faa), "-o", os.devnull], check=True)
+        try:
+            subprocess.run([need("prodigal"), "-m", "-p", "meta", "-q",
+                            "-i", str(src), "-a", str(faa), "-o", os.devnull], check=True)
+        finally:
+            if decompressed is not None and decompressed.exists():
+                decompressed.unlink()
 
     tmp = out_tbl.with_suffix(".tbl.part")
     subprocess.run([need("hmmsearch"), "--cut_ga", "--cpu", str(cpus),
                     "--tblout", str(tmp), "-o", os.devnull, str(hmm), str(faa)], check=True)
     tmp.replace(out_tbl)
+    # Only the .tbl is read again - by --merge - and the resume check at the top
+    # of this function keys off it, so neither intermediate is needed once it
+    # exists. Kept, they come to roughly 13 GB of decompressed genomes and 4 GB
+    # of proteins across 3,000 assemblies: more than the FASTA the whole build
+    # downloaded, for files nothing reads.
+    faa.unlink(missing_ok=True)
     return out_tbl
 
 
@@ -158,15 +169,24 @@ def cmd_merge(args) -> int:
             print(f"  {r.length/1000:>9,.0f} kb  core={r.core_genes:<4} {str(r.organism_name)[:46]}")
 
     print("\n--- ตรวจกับเคสที่รู้คำตอบอยู่แล้ว ---")
+    n_known = 0
     for acc, note in KNOWN.items():
         g = reps[reps["assembly_accession"] == acc]
         if g.empty:
             print(f"  (ไม่มี {acc} ในชุดนี้) {note}")
             continue
+        n_known += 1
         for _, r in g.iterrows():
             print(f"  {acc} {r.replicon_type:>10} {r.length/1000:>8,.0f} kb "
                   f"core={r.core_genes:<4} -> {r.label_qc}")
         print(f"      คาดหวัง: {note}")
+
+    if n_known == 0:
+        # These three are the only end-to-end check that the rule does what it
+        # claims, and a sample of 3,000 จาก 69,428 will almost never contain a
+        # named accession. Silence here reads like a pass, so say otherwise.
+        print("\n  !! ไม่มีเคสตรวจสอบสักตัวในชุดนี้ - การตรวจข้างบนไม่ได้ยืนยันอะไรเลย")
+        print("     ถ้าอยากยืนยันกฎจริง ต้องรันกับ accession พวกนี้แยกต่างหาก")
 
     reps.to_csv(args.out, index=False)
     print(f"\nwrote {args.out}")

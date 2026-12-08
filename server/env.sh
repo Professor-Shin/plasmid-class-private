@@ -184,6 +184,10 @@ export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
 : "${FRAG_CAP:=8}"                       # ต้องตรงกับ fragments.max_per_replicon
 : "${MIN_TEST_PLASMID_REPLICONS:=300}"   # gate นี้เริ่มผ่านที่ N ~3,500-4,000
 
+# ชุด v2 เขียนแยกโฟลเดอร์ (config_v2.yaml: output_dir_key = dataset_v2_dir)
+# DATASET_DIR ด้านบนยังชี้ชุด v1 (dataset_mixed) ไว้ให้ 11-18/20-22 ใช้ต่อ ห้ามทับ
+: "${DATASET_V2_DIR:=$PROJECT/dataset pipeline1/data/dataset_v2}"
+
 export SOURCE_SNAPSHOT REPORTS_CACHE DATASET_CONFIG TARGET_ASSEMBLIES \
        MAX_PER_SPECIES SELECT_SEED DL_WORKERS GTDB_MARKERS CORE_GENE_MIN \
-       CHROMID_POLICY N_SHARDS FRAG_CAP MIN_TEST_PLASMID_REPLICONS
+       CHROMID_POLICY N_SHARDS FRAG_CAP MIN_TEST_PLASMID_REPLICONS DATASET_V2_DIR
