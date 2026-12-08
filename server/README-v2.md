@@ -72,7 +72,8 @@ ssh cuaim && cd "$PROJECT" && source server/env.sh
 | 06 | `SIMULATE=1 bash server/06_select.sh` แล้วค่อย `TARGET_ASSEMBLIES=1000 sbatch server/06_select.sh` | sbatch | ~5 นาที |
 | 07 | `nohup bash server/07_fetch_fasta.sh > server/logs/fetch-fasta.txt 2>&1 &` | login | ~1 ชม. ที่ N=1000 |
 | — | `bash server/_fetch_gtdb_markers.sh` | login | ~3 นาที |
-| 08 | `sbatch --array=1-8%5 server/08_label_qc.sh` แล้ว `MERGE=1 sbatch server/08_label_qc.sh` | sbatch | 3–6 ชม. |
+| 08a | `PREP=1 sbatch server/08_label_qc.sh` (step03 ครั้งเดียว **ต้องทำก่อน**) | sbatch | ~20 นาที |
+| 08b | `sbatch --array=1-8%5 server/08_label_qc.sh` แล้ว `MERGE=1 sbatch server/08_label_qc.sh` | sbatch | 3–6 ชม. |
 | 09 | `AUDIT_WARN_ONLY=1 sbatch server/09_cluster_build.sh` | sbatch | 3–5 ชม. |
 
 ```
@@ -118,7 +119,7 @@ python server/_audit_gates.py --warn-only
 | `_select_assemblies.py` | เลือก assembly + โหมด `--simulate` | ✅ ทดสอบกับ pool 66,230 จริง |
 | `_audit_gates.py` | 9 gate | ✅ ทดสอบกับชุด 500 จริง (7 ไม่ผ่าน ตามคาด) |
 | `_core_gene_qc.py` | Prodigal + hmmsearch core gene | ❌ **ยังไม่เคยรัน** (HMM พร้อมแล้ว) |
-| `_fetch_gtdb_markers.sh` | สร้างชุด HMM 168 marker | ✅ ยืนยัน URL + GA + จำนวนกับเซิร์ฟเวอร์ GTDB แล้ว |
+| `_fetch_gtdb_markers.sh` | สร้างชุด HMM 168 marker | ✅ **รันจริงบนเซิร์ฟเวอร์แล้ว** 2026-12-08 · sha256 `c021bbb9` |
 | `../dataset pipeline1/config_v2.yaml` | config ของ v2 | ✅ โหลดได้ ค่าถูก |
 | `step07_fragments.py` (`max_per_replicon`) | fragment cap | ⚠️ แก้แล้ว ยังไม่ได้รันทั้ง pipeline |
 

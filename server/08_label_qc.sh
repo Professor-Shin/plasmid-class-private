@@ -8,6 +8,7 @@
 #SBATCH --mem=16G
 #SBATCH --time=08:00:00
 #
+#   PREP=1 sbatch server/08_label_qc.sh            # step03 ครั้งเดียว ต้องทำก่อน
 #   sbatch --array=1-8%5 server/08_label_qc.sh     # ตรวจ
 #   MERGE=1 sbatch server/08_label_qc.sh           # รวมผล + เปลี่ยนป้าย
 #
@@ -62,11 +63,24 @@ PY
   exit 0
 fi
 
-banner "08 core-gene QC  (shard ${SLURM_ARRAY_TASK_ID:-1}/${N_SHARDS:-8})"
-echo "--- step03: parse replicons (ต้องมีก่อนถึงจะ annotate ได้)"
-if [[ ! -s "$META/replicons.csv" ]]; then
-  ( cd "$PROJECT/dataset pipeline1" && python -u run_pipeline.py --config "$DATASET_CONFIG" --steps 3 )
+# step03 runs in its own submission, never from inside the array. Every array
+# task sees the same missing file at the same moment, so a "build it if absent"
+# guard here means all eight of them run step03 concurrently and write over each
+# other in data/metadata/replicons.csv - and the shards that then read it get
+# whichever half-written state they happened to catch.
+if [[ -n "${PREP:-}" ]]; then
+  banner "08 PREP - step03 parse replicons (ครั้งเดียว)"
+  ( cd "$PROJECT/dataset pipeline1" && srun python -u run_pipeline.py --config "$DATASET_CONFIG" --steps 3 )
+  echo "    replicons: $(( $(wc -l < "$META/replicons.csv") - 1 ))"
+  banner "08 PREP เสร็จ - ต่อด้วย sbatch --array=1-${N_SHARDS:-8}%5 server/08_label_qc.sh"
+  exit 0
 fi
+
+[[ -s "$META/replicons.csv" ]] || {
+  echo "FATAL: ไม่มี $META/replicons.csv - รัน PREP=1 sbatch server/08_label_qc.sh ก่อน" >&2
+  exit 1; }
+
+banner "08 core-gene QC  (shard ${SLURM_ARRAY_TASK_ID:-1}/${N_SHARDS:-8})"
 
 srun python -u server/_core_gene_qc.py \
     --replicons "$META/replicons.csv" \
