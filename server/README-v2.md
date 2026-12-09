@@ -140,6 +140,6 @@ python server/_audit_gates.py --warn-only
    ตั้งแต่ submit) และ `train_eval.py` เขียนผลราย (variant, regime) ลง
    `results_dir/partial` ทันทีที่เสร็จ แล้วข้ามคู่ที่มีอยู่เมื่อรันซ้ำ ชนกำแพงจึงเสียแค่ 1 ใน 8 คู่
    ไฟล์ partial เก็บ fingerprint ของ config ไว้ด้วย ถ้าแก้ config แล้วรันต่อ มันจะเทรนใหม่ให้เอง
-7. ⚠️ `20_esm_embed.sh` ขอ `--time=2-00:00:00` บน `gpu40g` เหมือนกัน — **ยังไม่แก้**
-   เพราะ HANDOFF กับดักข้อ 13 บอกว่ามันเคยรันจริง ต้องยืนยันเพดานด้วย
-   `sacctmgr show qos gpu40g format=Name,MaxWall` ก่อนตัดสินใจ
+7. ~~`20_esm_embed.sh` ขอ `--time=2-00:00:00` บน `gpu40g`~~ — แก้แล้ว 2026-12-10
+   `sacctmgr` ยืนยัน `gpu40g` = 8 ชม. จริง ลดเป็น `08:00:00` ตัวสคริปต์ resume ได้อยู่แล้ว
+   (shard ที่มี cache จะถูกข้าม) ผลคือแค่ต้อง submit ซ้ำมากขึ้น ไม่เสียงาน

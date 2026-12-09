@@ -7,7 +7,12 @@
 #SBATCH --gres=gpu:7g.40gb:1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=60G
-#SBATCH --time=2-00:00:00
+# Two days is over the gpu40g ceiling of 8 hours (sacctmgr, re-confirmed
+# 2026-12-10), so the job would never have been scheduled. The shard loop below
+# already does the right thing about a wall: resubmitting the identical command
+# picks up at the first shard without a cache, so the only cost of a shorter
+# limit is more submissions.
+#SBATCH --time=08:00:00
 #
 # Embed every ORF of every fragment with ESM-2.
 #

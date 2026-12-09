@@ -189,7 +189,9 @@ TOOLS="plasme plasmidhunter" RUN_ZOU=1 TOOLS_MODE=serial bash server/submit_all.
 | QoS ที่บัญชีมี | `cpu40h`, `gpu10gh`, `gpu20gh`, `gpu40g`, `gpu40g24m`, `interactive-gpu` (**ไม่มี** `interactive-cpu`) |
 | `cpu40h` | 40 CPU / 1 TB / **4 วัน** |
 | `gpu40g` | 16 CPU / 1×7g.40gb / 64 GB / **8 ชั่วโมง** ← คู่มือเขียน 8 วัน **ผิด** |
+| `gpu20gh` | 16 CPU / 1×3g.20gb / 64 GB / **8 ชั่วโมง** |
 | `gpu10gh` | 16 CPU / 1×2g.10gb / 64 GB / **4 วัน** (ทางเลือกเมื่องานยาวเกิน 8 ชม.) |
+| ↑ ยืนยันซ้ำ 2026-12-10 | `sacctmgr show qos gpu40g,gpu10gh,gpu20gh format=Name,MaxWall` |
 | `MaxArraySize` | 1001 (ต้องการ ≥116 ✓) |
 | module ที่มี | `Anaconda3/2021.11` (conda 4.x, **ไม่มี libmamba**), `CUDA/11.8.0` (ไม่มี 12.x), `Apptainer/1.3.2`, `/usr/bin/singularity` |
 | `mamba` | ไม่มีในระบบ → ลง micromamba ใน `$PROJECT/bin` (MANUAL ขั้น 2) |
