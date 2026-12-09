@@ -27,13 +27,20 @@ banner "smoke test - core gene rule vs 3 เคสที่รู้คำตอ
 [[ -s "$SUM" ]] || { echo "FATAL: ไม่เจอ $SUM - รัน 03 ก่อน" >&2; exit 1; }
 mkdir -p "$WORK/fasta"
 
+# Before any python: _smoke_urls.py reaches _assembly_reports.py, which imports
+# pandas. The login node's bare python3 has no pandas, so calling it first dies
+# on the import before a single byte is downloaded. 07 runs on this same node and
+# activates the env up top for the same reason.
+cuaim_modules
+cuaim_activate "$ENV_ML"
+
 # The summary's column order is NCBI's to change, and ftp_path is written as
 # ftp:// in a file served over HTTPS. Reading the header by name and reusing
 # _assembly_reports.https_url keeps this in step with the rest of the pipeline;
 # a hardcoded `cut -f20` here produced a 404 that named neither the accession
 # nor the URL it had built.
 echo "--- หา URL จากหัวคอลัมน์ (ไม่นับตำแหน่ง)"
-python3 -I server/_smoke_urls.py "$SUM" "${ACCS[@]}" > "$WORK/urls.tsv"
+python -I server/_smoke_urls.py "$SUM" "${ACCS[@]}" > "$WORK/urls.tsv"
 [[ -s "$WORK/urls.tsv" ]] || { echo "FATAL: หา URL ไม่ได้" >&2; exit 1; }
 
 echo "--- ดาวน์โหลด 3 จีโนม"
@@ -51,10 +58,7 @@ while IFS=$'\t' read -r acc base asm org; do
 done < "$WORK/urls.tsv"
 
 echo "--- สร้าง replicons.csv / download_status.csv จิ๋ว (parse_report ตัวเดียวกับ pipeline)"
-python3 -I server/_smoke_urls.py --build "$WORK"
-
-cuaim_modules
-cuaim_activate "$ENV_ML"
+python -I server/_smoke_urls.py --build "$WORK"
 
 echo "--- Prodigal + hmmsearch (เส้นทางโค้ดเดียวกับ 08)"
 # CU-AIM rejects an allocation with no qos ("Invalid qos specification"), and the
