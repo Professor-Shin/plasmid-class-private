@@ -145,10 +145,17 @@ TOOLS="plasme plasmidhunter" RUN_ZOU=1 TOOLS_MODE=serial bash server/submit_all.
 ## งานวิทยาศาสตร์ที่ค้างไว้ (ยังไม่ทำ รอหลังได้ผลจริง)
 
 จาก review — 3 ข้อที่ควรทำเพื่อ paper (รายละเอียดในประวัติ chat):
-1. **bootstrap CI ระดับ assembly** สำหรับ replicon MCC (test มี plasmid replicon 54 ตัว ยังน้อย)
+1. **bootstrap CI ระดับ assembly** สำหรับ replicon MCC — ยังไม่มี CI ที่ไหนเลยใน path
+   การวัดผล (`grep -rn "bootstrap\|ci_\|interval" baseline/ tools-baseline/ esm2-attention/`
+   ไม่เจอ) v1 มี test plasmid replicon แค่ **54** ตัว แต่ **v2 มี 379** (2026-12-09) ช่วงจะ
+   แคบลงมาก และใช้ `probs/` ที่มีอยู่แล้วได้ ไม่ต้องเทรนใหม่ → ทำได้ทันทีหลัง v2 เทรนเสร็จ
 2. **เช็ก DB leakage** — Platon/MOB/PLASMe DB สร้างจาก RefSeq/PLSDB อาจมี test genomes ปน
    ดู `mash_neighbor_distance ≈ 0` (mob_recon) และ `identity ≈ 1.0 & coverage ≈ 1.0` (PLASMe)
    **ข้อนี้สำคัญขึ้นมากกับ PLASMe** เพราะ PLSDB เป็น plasmid database ตรง ๆ
+   **เพิ่ม PlasmidHunter เข้าไปด้วย** — เทรนบน RefSeq complete genome 37,098 ตัว ซึ่งเป็น
+   แหล่งเดียวกับ test ของเรา เทียบ accession ตรง ๆ ได้ ไม่ต้องใช้ ANI
+   ทิศของ bias: เข้าข้างเรา (เครื่องมือพวกนี้เคยเห็นเฉลย โมเดลเราไม่เคย) ถ้าไม่เขียนคือช่องโหว่
+   ถ้าเขียนคือจุดแข็ง — `tools-baseline/README.md` ตอนนี้**ไม่มีบรรทัดไหนพูดถึงข้อนี้เลย**
 3. **homology distance** — split คุมที่ Mash-ANI ≥ 0.95 แล้ว แต่ family-level (<95%) ยังควรวัด NN distance test↔train
 
 ## ข้อเท็จจริงเรื่อง dataset ที่เพิ่งวัดได้ (2026-11-01) — ต้องเขียนในรายงาน
