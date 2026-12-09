@@ -135,4 +135,11 @@ python server/_audit_gates.py --warn-only
 3. `stratify_by` ใน `step06_split.py` (§0.3) — ถ้า gate TVD ไม่ผ่าน
 4. `10_shard.sh` ชน `MaxArraySize = 1001` เมื่อ test split โตเกิน ~1,000 assembly
 5. `_dataset_facts.py` ยัง hardcode 116 assemblies / 16,944 fragments
-6. `22_esm_train.sh` resume ไม่ได้ + เพดาน 8 ชม. → ชนแล้วเสียทั้ง 40 รอบ
+6. ~~`22_esm_train.sh` resume ไม่ได้ + เพดาน 8 ชม.~~ — แก้แล้ว 2026-12-10:
+   `--time` ลดเป็น `08:00:00` (ของเดิม `1-00:00:00` เกินเพดาน `gpu40g` → Slurm ปฏิเสธ
+   ตั้งแต่ submit) และ `train_eval.py` เขียนผลราย (variant, regime) ลง
+   `results_dir/partial` ทันทีที่เสร็จ แล้วข้ามคู่ที่มีอยู่เมื่อรันซ้ำ ชนกำแพงจึงเสียแค่ 1 ใน 8 คู่
+   ไฟล์ partial เก็บ fingerprint ของ config ไว้ด้วย ถ้าแก้ config แล้วรันต่อ มันจะเทรนใหม่ให้เอง
+7. ⚠️ `20_esm_embed.sh` ขอ `--time=2-00:00:00` บน `gpu40g` เหมือนกัน — **ยังไม่แก้**
+   เพราะ HANDOFF กับดักข้อ 13 บอกว่ามันเคยรันจริง ต้องยืนยันเพดานด้วย
+   `sacctmgr show qos gpu40g format=Name,MaxWall` ก่อนตัดสินใจ

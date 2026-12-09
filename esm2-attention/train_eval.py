@@ -29,12 +29,19 @@ Server additions, all opt-in through the config so that running the original
 * **Checkpoints.** ``train.save_checkpoints`` writes the best state of every seed
   to results_dir/checkpoints. Nothing in the laptop code called torch.save, so
   every trained head was thrown away when the process exited.
+* **Resume.** Each (variant, regime) pair writes its result to results_dir/partial
+  as soon as it finishes, and a later run skips the pairs already there. The gpu40g
+  QoS caps a job at 8 hours; without this, hitting the wall during the eighth of
+  eight pairs threw away all forty seeds. The partial file records a fingerprint of
+  the settings that produced it and is ignored if they have since changed, so a
+  resume cannot silently blend two configurations. ``--restart`` ignores them all.
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import sys
 import time
@@ -350,11 +357,30 @@ def run_variant(cfg, sets, name, blocks, regime, device, log, tensors=None):
     return out, means
 
 
+def fingerprint(cfg, blocks, regime) -> str:
+    """Identify the settings a partial result was produced under.
+
+    A resume that reused a pair trained under a different learning rate or a
+    different cache would report one ladder as though it were one experiment.
+    Everything run_variant reads is covered here; results_dir is not, since it is
+    where the answer is written rather than part of the question.
+    """
+    payload = {"blocks": list(blocks), "regime": regime,
+               "dataset_dir": str(cfg["dataset_dir"]),
+               "cache_dir": str(cfg["cache_dir"]),
+               "random_seed": cfg["random_seed"],
+               **{k: cfg[k] for k in ("esm", "orf", "subsample", "train")}}
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(HERE / "config.yaml"))
     ap.add_argument("--device", default=None, help="auto | cpu | cuda")
+    ap.add_argument("--restart", action="store_true",
+                    help="ไม่สนผลเก่าใน results_dir/partial เทรนใหม่ทั้งหมด")
     args = ap.parse_args()
 
     cfg = data.load_config(args.config)
@@ -406,15 +432,47 @@ def main():
                "variants": {}}
 
     rows = []
+    part_dir = results / "partial"
+    part_dir.mkdir(parents=True, exist_ok=True)
+    n_units = len(cfg["variants"]) * len(regimes)
+    done = 0
     for name, blocks in cfg["variants"].items():
         slug = name.replace("+", "_")
         entry = {"regimes": {}}
         for regime in regimes:
-            sub, means = run_variant(cfg, sets, name, blocks, regime, device, log, tensors)
+            done += 1
+            part = part_dir / f"{slug}_{regime}.json"
+            fp = fingerprint(cfg, blocks, regime)
+            cached = None
+            if part.exists() and not args.restart:
+                cached = json.loads(part.read_text(encoding="utf-8"))
+                if cached.get("fingerprint") != fp:
+                    log(f"\n[{done}/{n_units}] {name} [{regime}]: ผลเก่ามีอยู่แต่ "
+                        f"fingerprint ไม่ตรง ({cached.get('fingerprint')} != {fp}) "
+                        "- เทรนใหม่")
+                    cached = None
+
+            if cached is not None:
+                sub = cached["result"]
+                # The .npy files are written before the .json, so reaching here
+                # means they are on disk; only "test" is read downstream.
+                means = {tag: {"test": np.load(
+                            results / "probs" / f"{slug}_{regime}_ensemble_{tag}_test.npy")}
+                         for tag in ("final", "best")}
+                log(f"\n[{done}/{n_units}] {name} [{regime}]: ใช้ผลเดิม ข้ามการเทรน")
+            else:
+                log(f"\n[{done}/{n_units}] {name} [{regime}]: เทรน")
+                sub, means = run_variant(cfg, sets, name, blocks, regime, device, log, tensors)
+                for tag in ("final", "best"):
+                    np.save(results / "probs" / f"{slug}_{regime}_ensemble_{tag}_test.npy",
+                            means[tag]["test"])
+                # Written last on purpose: the presence of this file is the claim
+                # that the arrays above are complete. Crash between the two and the
+                # next run simply retrains the pair.
+                part.write_text(json.dumps({"fingerprint": fp, "result": sub}, indent=2),
+                                encoding="utf-8")
+
             entry["regimes"][regime] = sub
-            for tag in ("final", "best"):
-                np.save(results / "probs" / f"{slug}_{regime}_ensemble_{tag}_test.npy",
-                        means[tag]["test"])
             if regime == headline:
                 # The headline regime also keeps the flat, un-nested shape and the
                 # plain file name, because analysis/gc_signal.py and

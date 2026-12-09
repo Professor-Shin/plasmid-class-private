@@ -7,7 +7,11 @@
 #SBATCH --gres=gpu:7g.40gb:1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=60G
-#SBATCH --time=1-00:00:00
+# gpu40g allows 8 hours, not the 8 days the cluster handbook prints; the real
+# ceiling was probed on 2026-10-26 and is recorded in server/HANDOFF.md. A day
+# here is not a longer run, it is a job Slurm refuses to queue. env.sh carries
+# the same number as TIME_TRAIN, which an #SBATCH line cannot read.
+#SBATCH --time=08:00:00
 #
 # Train the four-variant ladder on the cached embeddings, under both class-balance
 # regimes, with five seeds each, then score it against the k-mer baselines.
@@ -18,6 +22,12 @@
 # report. The refactor that made this run possible touched the attention pooling,
 # the training loop and the cache format, and a silent change there would look
 # like a scientific result. Set SKIP_REGRESSION=1 to bypass it once it has passed.
+#
+# The ladder is 4 variants x 2 regimes = 8 pairs of 5 seeds. train_eval.py writes
+# each pair to results_dir/partial the moment it finishes and skips the pairs
+# already there, so hitting the 8-hour wall costs the pair in flight and nothing
+# else: resubmit the same command and it carries on. Pass TRAIN_RESTART=1 to
+# ignore those results and retrain the whole ladder.
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
@@ -51,7 +61,8 @@ fi
 
 echo
 echo "--- train the ladder"
-srun python -u train_eval.py --config "$CONFIG" --device cuda
+srun python -u train_eval.py --config "$CONFIG" --device cuda \
+     ${TRAIN_RESTART:+--restart}
 
 echo
 echo "--- score against the k-mer baselines"
