@@ -27,49 +27,31 @@ banner "smoke test - core gene rule vs 3 เคสที่รู้คำตอ
 [[ -s "$SUM" ]] || { echo "FATAL: ไม่เจอ $SUM - รัน 03 ก่อน" >&2; exit 1; }
 mkdir -p "$WORK/fasta"
 
+# The summary's column order is NCBI's to change, and ftp_path is written as
+# ftp:// in a file served over HTTPS. Reading the header by name and reusing
+# _assembly_reports.https_url keeps this in step with the rest of the pipeline;
+# a hardcoded `cut -f20` here produced a 404 that named neither the accession
+# nor the URL it had built.
+echo "--- หา URL จากหัวคอลัมน์ (ไม่นับตำแหน่ง)"
+python3 -I server/_smoke_urls.py "$SUM" "${ACCS[@]}" > "$WORK/urls.tsv"
+[[ -s "$WORK/urls.tsv" ]] || { echo "FATAL: หา URL ไม่ได้" >&2; exit 1; }
+
 echo "--- ดาวน์โหลด 3 จีโนม"
-for acc in "${ACCS[@]}"; do
-  line=$(awk -F'\t' -v a="$acc" '$1==a {print; exit}' "$SUM")
-  [[ -n "$line" ]] || { echo "FATAL: ไม่เจอ $acc ใน assembly_summary" >&2; exit 1; }
-  ftp=$(cut -f20 <<<"$line"); base="${ftp##*/}"
-  url="${ftp/ftp:\/\//https://}"
+while IFS=$'\t' read -r acc base asm org; do
+  printf "    %-18s %s\n" "$acc" "$org"
   for suf in _genomic.fna.gz _assembly_report.txt; do
-    dest="$WORK/fasta/${base}${suf}"
-    [[ -s "$dest" ]] || curl -fsSL --retry 3 -o "$dest" "$url/${base}${suf}"
+    dest="$WORK/fasta/${asm}${suf}"
+    [[ -s "$dest" ]] && continue
+    curl -fsSL --retry 3 -o "$dest" "$base/${asm}${suf}" || {
+      echo "FATAL: โหลดไม่ได้" >&2
+      echo "       $base/${asm}${suf}" >&2
+      echo "       404 = RefSeq ถอด assembly นี้ออกหลัง snapshot $(basename "$SNAPSHOT_DIR")" >&2
+      exit 1; }
   done
-  printf "    %s  %s\n" "$acc" "$(cut -f8 <<<"$line")"
-done
+done < "$WORK/urls.tsv"
 
-echo "--- สร้าง replicons.csv / download_status.csv ขนาดจิ๋ว (ใช้ parse_report ตัวเดียวกับ pipeline)"
-python3 -I - "$WORK" "$SUM" "${ACCS[@]}" <<'PY'
-import csv, sys, importlib.util
-from pathlib import Path
-work, summ, accs = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
-spec = importlib.util.spec_from_file_location("ar", "server/_assembly_reports.py")
-ar = importlib.util.module_from_spec(spec); spec.loader.exec_module(ar)
-
-meta = {}
-with open(summ, encoding="utf-8", errors="replace") as fh:
-    for ln in fh:
-        if ln.startswith("#"): continue
-        f = ln.rstrip("\n").split("\t")
-        if f[0] in accs: meta[f[0]] = (f[7], f[19].rsplit("/", 1)[-1])
-
-reps, stat = [], []
-for acc in accs:
-    org, base = meta[acc]
-    stat.append({"assembly_accession": acc,
-                 "fasta_path": str(work / "fasta" / f"{base}_genomic.fna.gz")})
-    for r in ar.parse_report(work / "fasta" / f"{base}_assembly_report.txt"):
-        reps.append({"replicon_id": f"{acc}:{r['sequence_id']}",
-                     "sequence_id": r["sequence_id"], "assembly_accession": acc,
-                     "replicon_type": r["molecule_type"], "length": r["length"],
-                     "organism_name": org})
-for name, rows in (("replicons.csv", reps), ("download_status.csv", stat)):
-    with open(work / name, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
-    print(f"    {name}: {len(rows)} แถว")
-PY
+echo "--- สร้าง replicons.csv / download_status.csv จิ๋ว (parse_report ตัวเดียวกับ pipeline)"
+python3 -I server/_smoke_urls.py --build "$WORK"
 
 cuaim_modules
 cuaim_activate "$ENV_ML"
