@@ -57,7 +57,10 @@ cuaim_modules
 cuaim_activate "$ENV_ML"
 
 echo "--- Prodigal + hmmsearch (เส้นทางโค้ดเดียวกับ 08)"
-srun --partition=cpu --cpus-per-task=4 --mem=8G --time=00:30:00 \
+# CU-AIM rejects an allocation with no qos ("Invalid qos specification"), and the
+# names live in env.sh rather than being spelled out in sixteen #SBATCH headers.
+srun --partition="$PART_CPU" --qos="$QOS_CPU" \
+     --cpus-per-task=4 --mem=8G --time=00:30:00 \
   python -u server/_core_gene_qc.py \
     --replicons "$WORK/replicons.csv" --download-status "$WORK/download_status.csv" \
     --work "$WORK" --hmm "$GTDB_MARKERS/gtdb_markers.hmm" --cpus 4 --shard 1 --n-shards 1
