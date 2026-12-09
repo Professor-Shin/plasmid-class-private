@@ -142,7 +142,9 @@ def cmd_merge(args) -> int:
     reps = pd.read_csv(args.replicons, keep_default_na=False)
     work = Path(args.work)
     counts: dict[str, int] = {}
+    checked: set[str] = set()
     for tbl in sorted(work.glob("*.tbl")):
+        checked.add(tbl.stem)          # <assembly_accession>.tbl
         for contig, markers in parse_tbl(tbl).items():
             counts[contig] = len(markers)
 
@@ -158,8 +160,20 @@ def cmd_merge(args) -> int:
     reps.loc[hit, "qc_evidence"] = ("core_gene_qc:" + reps.loc[hit, "core_genes"].astype(str)
                                     + f" single-copy core genes >= {args.min_core_genes}")
 
-    print(f"replicons ตรวจทั้งหมด        {len(reps):,}")
-    print(f"ไม่มี .tbl (ไม่ได้ตรวจ)       {int((reps['sequence_id'].map(counts).isna()).sum()):,}")
+    # A replicon that was searched and simply has no core gene is absent from
+    # counts, exactly like one whose assembly was never searched at all. Those
+    # two mean opposite things - the first is the expected result for a plasmid,
+    # the second is a hole in the QC - so they are counted apart. Reporting them
+    # together once read as "43% unchecked" when nothing was missing.
+    no_tbl = ~reps["assembly_accession"].isin(checked)
+    zero_hit = (~no_tbl) & reps["sequence_id"].map(counts).isna()
+    print(f"replicons ตรวจทั้งหมด        {len(reps):,}  (.tbl {len(checked):,} assemblies)")
+    print(f"ไม่ได้ตรวจ (ขาด .tbl)         {int(no_tbl.sum()):,}"
+          + ("   << รูใน QC ต้องเป็น 0" if no_tbl.any() else ""))
+    zc = int((zero_hit & reps["replicon_type"].eq("chromosome")).sum())
+    print(f"ตรวจแล้วไม่เจอ core gene   {int(zero_hit.sum()):,}"
+          f"  (โครโมโซม {zc:,}"
+          + ("  << น่าสงสัย" if zc else "") + ")")
     print(f"พลาสมิดที่ถูกเปลี่ยนป้าย      {int(hit.sum()):,} -> {args.relabel_as}")
     if hit.any():
         big = reps.loc[hit].nlargest(10, "length")[["replicon_id", "organism_name",
