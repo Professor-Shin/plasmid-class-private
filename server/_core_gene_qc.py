@@ -38,11 +38,26 @@ from pathlib import Path
 import pandas as pd
 
 # Replicons we already know the answer for, used as a smoke test of the rule.
-# Expectation: both are called chromosome-like; Portiera must NOT be dropped.
+#
+# Run 2026-12-10 (server/logs/smoke-core-gene.txt). The first two notes below
+# said the opposite of what they say now: chr3 was written as a chromid the rule
+# "ควรถูกจับ". It scored core=0, and that is the right answer - the third
+# replicon of the B. cepacia complex was reclassified as the megaplasmid pC3
+# (Agnoli 2012, PMC3911052): curing it leaves the cell viable, and a transposon
+# screen puts ~10 essential genes on it against 358 on chromosome 1 (PMC5648868).
+# RefSeq still files it under molecule_type=chromosome, so the stale label is
+# NCBI's, not ours. Trinickia was split out of Burkholderia sensu lato and its
+# 105 kb third replicon reads the same way.
+#
+# None of these three is labelled plasmid by RefSeq, so none of them can exercise
+# the plasmid -> chromid path this file exists to apply. What they test is the
+# other direction: that a small replicon is not called plasmid-like for being
+# small. Portiera is the case that matters, and it is the reason the PlasmidHunter
+# size cutoff was rejected.
 KNOWN = {
-    "GCF_023374435.1": "Burkholderia multivorans chr3 816 kb - chromid, ควรถูกจับ",
-    "GCF_000292685.1": "Candidatus Portiera 358 kb - โครโมโซมจริง ต้องไม่ถูกตัด",
-    "GCF_005280735.1": "Trinickia violacea chr3 105 kb - น่าสงสัย",
+    "GCF_023374435.1": "Burkholderia multivorans chr3 816 kb - megaplasmid pC3, core=0 ถูกแล้ว",
+    "GCF_000292685.1": "Candidatus Portiera 358 kb - โครโมโซมจริง ต้องไม่ถูกตัด (เคสชี้ขาด)",
+    "GCF_005280735.1": "Trinickia violacea chr3 105 kb - พลาสมิดโดยพฤตินัย core=0 ถูกแล้ว",
 }
 
 
