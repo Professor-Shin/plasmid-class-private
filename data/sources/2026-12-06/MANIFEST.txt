@@ -1,0 +1,6 @@
+snapshot_id   2026-12-06
+captured_at   2026-12-07T01:09:15+0700
+source_url    https://ftp.ncbi.nlm.nih.gov/genomes/refseq/bacteria/assembly_summary.txt
+sha256        b3976e0e9b0ff3313d5d7bcfdf41e8837bd6010c1fd12aad016d6715e04d7d4c
+bytes         248264320
+data_rows     557993

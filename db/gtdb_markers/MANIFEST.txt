@@ -1,0 +1,8 @@
+release       GTDB r214
+marker_sets   bac120 + ar53  (ar53 = ar122 ก่อน r207)
+n_markers     168  (PFAM 16, TIGR 152)
+source        https://data.gtdb.ecogenomic.org/releases/release214/214.0/auxillary_files/gtdbtk_r214_data/markers/{pfam,tigrfam}/individual_hmms/
+accessions    https://data.gtdb.ecogenomic.org/releases/release214/214.0/auxillary_files/{bac120,ar53}_msa_marker_info_r214.tsv
+captured_at   2026-12-08T05:03:16+0700
+sha256        c021bbb98fea24064e351001442c295ef7a06accb3724e6ba13e0b3ea1843235
+bytes         25035123

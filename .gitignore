@@ -72,8 +72,17 @@ The Siwak System CI Guideline.pdf
 # the working tree and MUST be ignored: without this, `git add -A` on the server
 # would try to stage several GB of conda environments and GB-scale databases.
 envs/
-db/
 containers/
+# db/ holds GB-scale databases, but each one's MANIFEST.txt is the 8-line record
+# of WHICH version a result came from - sha256, capture date, source URL. Those
+# few hundred bytes are the only thing that makes a run identifiable later, so
+# the databases stay out and the manifests come in. (The contents must be
+# excluded rather than the directory itself: git never descends into an excluded
+# directory, so `db/` + `!db/.../MANIFEST.txt` would silently keep ignoring it.)
+db/*
+!db/gtdb_markers/
+db/gtdb_markers/*
+!db/gtdb_markers/MANIFEST.txt
 # the PLASMe git checkout (00_setup_envs.sh clones it into $PROJECT/tools/PLASMe);
 # anchored so it cannot swallow tools-baseline/ or any future tools file
 /tools/
