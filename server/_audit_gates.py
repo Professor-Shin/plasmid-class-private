@@ -86,10 +86,32 @@ def build_gates(d: pd.DataFrame, reps: pd.DataFrame | None, args) -> list[tuple]
         g = d[d.split == s]
         ds[s] = cohens_d(g.loc[g.label == 1, "gc_content"].to_numpy(),
                          g.loc[g.label == 0, "gc_content"].to_numpy())
-    vals = [v for v in ds.values() if not np.isnan(v)]
-    same = all(v > 0 for v in vals) or all(v < 0 for v in vals)
-    gates.append(("GC effect size ทิศเดียวกันทุก split", same,
-                  " ".join(f"{s[:3]}={v:+.3f}" for s, v in ds.items()), "ทิศเดียวกัน"))
+    #     A sign is only worth comparing when there is an effect to have one.
+    #     v2 came out tra=+0.020 val=+0.270 tes=-0.035: the flip between +0.020
+    #     and -0.035 is noise, and an all-same-sign test calls it a failure -
+    #     reporting the confound's near-disappearance, which is what the whole
+    #     rebuild was for, as a defect to go and "fix".
+    #
+    #     But a floor applied to every split is worse than no floor: under it
+    #     the v1 case passes, because only train (-0.175) clears 0.10 and one
+    #     split trivially agrees with itself. That case is the reason this gate
+    #     exists.
+    #
+    #     The model learns the direction from train, so train decides whether
+    #     there is anything to contradict. Below the floor nothing is learnable
+    #     and the other splits' signs cannot mislead; above it, every split must
+    #     agree - including one near zero, since a feature that carries a real
+    #     effect in train and none in test does not transfer either.
+    d_tr = ds.get("train", float("nan"))
+    vals = {k: v for k, v in ds.items() if not np.isnan(v)}
+    if np.isnan(d_tr) or abs(d_tr) < args.gc_effect_floor:
+        same = True
+        want = f"train |d| < {args.gc_effect_floor} (ไม่มีทิศให้เรียน)"
+    else:
+        same = all((v > 0) == (d_tr > 0) for v in vals.values())
+        want = f"ทุก split ไปทางเดียวกับ train ({d_tr:+.3f})"
+    gates.append(("GC effect size ทิศเดียวกับ train", same,
+                  " ".join(f"{k[:3]}={v:+.3f}" for k, v in vals.items()), want))
 
     # 6 - the test set needs enough INDEPENDENT positives. Fragments of one
     #     plasmid are pseudo-replicates; 416 of them came from 54 replicons.
@@ -135,6 +157,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dataset-dir", default="dataset pipeline1/data/dataset_mixed")
     ap.add_argument("--replicons", default="dataset pipeline1/data/metadata/replicons.csv")
     ap.add_argument("--max-genus-tvd", type=float, default=0.15)
+    ap.add_argument("--gc-effect-floor", type=float, default=0.10,
+                    help="|Cohen's d| ของ train ที่ต่ำกว่านี้ถือว่าไม่มีทิศให้เรียน")
     ap.add_argument("--min-test-plasmid-replicons", type=int, default=300)
     ap.add_argument("--max-replicon-share", type=float, default=0.05)
     ap.add_argument("--min-host-paired", type=float, default=0.90)

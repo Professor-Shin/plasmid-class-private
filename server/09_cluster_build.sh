@@ -59,4 +59,11 @@ if [[ $rc -ne 0 ]]; then
   echo "       ถ้าเป็นรอบทดลองที่ N เล็ก ให้ตั้ง AUDIT_WARN_ONLY=1 แล้วอ่านรายงานแทน" >&2
   exit $rc
 fi
-banner "09 เสร็จ - ชุดข้อมูลผ่าน gate ทั้งหมด"
+# --warn-only makes the audit exit 0 whatever it found, so rc says nothing about
+# the gates - the first v2 build printed "ผ่าน gate ทั้งหมด" directly under the
+# audit's own "2 gate ไม่ผ่าน". The claim is only made when it was actually tested.
+if [[ -n "${AUDIT_WARN_ONLY:-}" ]]; then
+  banner "09 เสร็จ - อ่านผล gate ข้างบนเอง (--warn-only ไม่ตัดสินให้)"
+else
+  banner "09 เสร็จ - ชุดข้อมูลผ่าน gate ทั้งหมด"
+fi
