@@ -34,6 +34,18 @@ else
   mv "$SUM.part" "$SUM"
 fi
 
+# NCBI overwrites assembly_summary.txt in place every day and keeps no dated
+# copies, so a sha256 lets someone check they hold the same file but not obtain
+# it. RefSeq's numbered releases ARE archived, and recording which release was
+# current on the capture date gives the snapshot a version a reader can cite -
+# the way geNomad cites GTDB r202 and PlasFlow cites RefSeq release 82. It is an
+# approximation, since the summary is rebuilt daily while releases are periodic,
+# so the field says so in its name.
+RELNUM="$(curl -fsSL --max-time 30 \
+     -A "refseq-plasmid-chromosome-pipeline/2.0 (academic dataset build)" \
+     "https://ftp.ncbi.nlm.nih.gov/refseq/release/RELEASE_NUMBER" 2>/dev/null \
+     | tr -d '[:space:]')" || RELNUM=""
+
 echo "--- บันทึก provenance"
 {
   echo "snapshot_id   $SOURCE_SNAPSHOT"
@@ -42,6 +54,10 @@ echo "--- บันทึก provenance"
   echo "sha256        $(sha256sum "$SUM" | cut -d' ' -f1)"
   echo "bytes         $(stat -c%s "$SUM")"
   echo "data_rows     $(grep -vc '^#' "$SUM" || true)"
+  echo "refseq_release_current_at_capture  ${RELNUM:-unknown}"
+  echo "note          assembly_summary.txt ไม่มีฉบับเก่าเก็บไว้ที่ NCBI"
+  echo "              แต่ release catalog เก็บถาวรที่"
+  echo "              https://ftp.ncbi.nlm.nih.gov/refseq/release/release-catalog/"
 } | tee "$SNAPSHOT_DIR/MANIFEST.txt"
 
 echo
