@@ -251,17 +251,86 @@ geNomad ไม่เคยอ้างว่ากฎนี้หา chromid ไ
 
 ---
 
-## แหล่งที่อ่าน
+## แหล่งอ้างอิง — แยกตามว่าอ่านอะไรได้จริง
 
-- PlasFlow: https://github.com/smaegol/PlasFlow/tree/master/scripts
-  (`get_refseq_genomes_complete.sh`, `generate_fragments_for_training.R`, `PlasFlow_train.py`)
-- PlasClass: https://github.com/Shamir-Lab/PlasClass/blob/master/plasclass/train.py
-- PLASMe: https://github.com/HubertTang/PLASMe · https://academic.oup.com/nar/article/51/15/e83/7221340
-- PlasmidHunter: https://academic.oup.com/bib/article/25/4/bbae322/7709071 ·
-  https://zenodo.org/records/10433596
-- Deeplasmid: https://github.com/wandreopoulos/deeplasmid ·
-  https://academic.oup.com/nar/article/50/3/e17/6454267
-- geNomad: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11324519/fullTextXML
-  (Methods เต็ม อ่านผ่าน Europe PMC REST เพราะ PMC กับ Nature ติด captcha/paywall)
-- Platon: https://github.com/oschwengers/platon
-- MOB-suite: https://github.com/phac-nml/mob-suite
+ระดับความมั่นใจ: **[โค้ด]** อ่านไฟล์ต้นฉบับ · **[ข้อความ]** อ่าน Methods คำต่อคำ ·
+**[สรุป]** ได้จากสรุปของเครื่องมือค้นหา ยังไม่ได้ยืนยันกับต้นฉบับ · **[ปิด]** เปิดไม่ได้
+
+### PlasFlow — **[โค้ด]** อ่านสคริปต์ได้ทั้ง pipeline
+
+- repo: https://github.com/smaegol/PlasFlow
+- สคริปต์ทั้งหมด: https://github.com/smaegol/PlasFlow/tree/master/scripts
+- repo คู่: https://github.com/smaegol/PlasFlow_processing
+- ไฟล์ที่อ่านจริง (raw):
+  - [`get_refseq_genomes_complete.sh`](https://raw.githubusercontent.com/smaegol/PlasFlow/master/scripts/get_refseq_genomes_complete.sh) — การดึงจาก RefSeq
+  - [`get_refseq_genomes_complete_get_download_links.R`](https://raw.githubusercontent.com/smaegol/PlasFlow/master/scripts/get_refseq_genomes_complete_get_download_links.R) — เลือก 1 genome/species
+  - [`generate_fragments_for_training.R`](https://raw.githubusercontent.com/smaegol/PlasFlow/master/scripts/generate_fragments_for_training.R) — **ตัวเลข coverage 0.75 / 0.05 อยู่ในไฟล์นี้**
+  - [`PlasFlow_train.py`](https://raw.githubusercontent.com/smaegol/PlasFlow/master/scripts/PlasFlow_train.py) — **`train_test_split` ระดับ fragment อยู่ในไฟล์นี้**
+  - [`PlasFlow_preprocessing.sh`](https://raw.githubusercontent.com/smaegol/PlasFlow/master/scripts/PlasFlow_preprocessing.sh) · [`create_annotation_of_data.R`](https://raw.githubusercontent.com/smaegol/PlasFlow/master/scripts/create_annotation_of_data.R)
+- ยังไม่ได้อ่าน: `get_refseq_catalog_filter.sh`, `process_downloaded_genomes_get_accessions.R`,
+  `filter_sequences_by_length.pl` — สองตัวแรกคือที่ที่กฎ map พลาสมิด/โครโมโซม และ dedup
+  ระดับ accession น่าจะอยู่ **ถ้าจะอ้างเรื่อง dedup ของ PlasFlow ต้องอ่านสองไฟล์นี้ก่อน**
+
+### PlasClass — **[โค้ด]** อ่าน train.py ได้ · **[สรุป]** ตัวเลขในเปเปอร์ยังไม่ยืนยัน
+
+- repo: https://github.com/Shamir-Lab/PlasClass
+- **ไฟล์เทรนจริงอยู่ที่ [`plasclass/train.py`](https://raw.githubusercontent.com/Shamir-Lab/PlasClass/master/plasclass/train.py)**
+  ไม่ใช่ `train.py` ที่ root (404)
+- เปเปอร์ PMC ติด reCAPTCHA → **ตัวเลข 13,491 chromosome และ PLSDB v.2018_12_05
+  มาจากสรุปของเครื่องมือค้นหา ยังไม่ยืนยัน** ถ้าต้องอ้างให้เปิด
+  https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1007781 (ยังไม่ได้ลอง)
+- หน้าแล็บ: https://acgt.cs.tau.ac.il/plasclass/
+
+### PLASMe — **[โค้ด]** repo ได้ · **[ข้อความ/สรุป]** เปเปอร์ได้บางส่วน
+
+- repo: https://github.com/HubertTang/PLASMe
+- [`PLASMe_db.py`](https://raw.githubusercontent.com/HubertTang/PLASMe/main/PLASMe_db.py) — สคริปต์โหลดฐานข้อมูล
+- เปเปอร์: https://academic.oup.com/nar/article/51/15/e83/7221340
+  **อ่านคำต่อคำได้แค่ ~40,000 ตัวอักษรแรก ส่วนกลางเป็นสรุป** →
+  ตัวเลข 26,451/3,530 (train) และ 6,674/475 (test) อยู่ในส่วนที่เป็นสรุป
+- ฐานข้อมูล 12.4 GB: https://zenodo.org/record/8046934
+- **ยังไม่ได้อ่าน supplement ซึ่งมี Table S4 = วันที่ตัด temporal split ราย order**:
+  https://oup.silverchair-cdn.com/oup/backfile/Content_public/Journal/nar/51/15/10.1093_nar_gkad578/1/gkad578_supplemental_file.pdf
+
+### PlasmidHunter — **[ข้อความ]** อ่าน Methods คำต่อคำได้
+
+- เปเปอร์: https://academic.oup.com/bib/article/25/4/bbae322/7709071
+  **อ่าน Results + Methods ได้ครบ ตัวเลขทุกตัวในเอกสารนี้มาจากที่นั่น**
+- Zenodo (สคริปต์ + benchmark data 151 MB): https://zenodo.org/records/10433596
+- repo ที่เปเปอร์อ้าง: https://github.com/tianrenmaogithub/PlasmidHunter — **ยังไม่ได้เปิด**
+  (`github.com/tianrm/PlasmidHunter` ที่ลองก่อนคือ 404 ชื่อผิด)
+- Europe PMC open access: https://europepmc.org/article/MED/38960405 (PMC11770376)
+- FigShare: https://doi.org/10.6084/m9.figshare.25106219.v1
+
+### Deeplasmid — **[ข้อความ]** ได้ส่วนต้น · **[สรุป]** ส่วนกลาง
+
+- repo: https://github.com/wandreopoulos/deeplasmid
+- เปเปอร์: https://academic.oup.com/nar/article/50/3/e17/6454267
+  ตัวเลขแหล่งข้อมูลกับ "balanced set of 6 × 10⁵" อ่านคำต่อคำได้
+  **แต่ 6-fold CV และ test set 3,280 scaffold จาก IMG มาจากสรุป ยังไม่ยืนยัน**
+- ข้อมูลเทรน (ยังไม่ได้โหลด): https://portal.nersc.gov/dna/microbial/assembly/deeplasmid/
+
+### geNomad — **[ข้อความ]** อ่าน Methods เต็มคำต่อคำ
+
+- **เส้นทางที่ใช้ได้จริง** (PMC และ Nature ติด captcha/paywall ทั้งคู่):
+  https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11324519/fullTextXML
+- repo: https://github.com/apcamargo/genomad
+- เอกสาร: https://portal.nersc.gov/genomad/
+- โค้ดที่เปเปอร์อ้างถึงโดยตรง:
+  - คำนวณ AAI: https://github.com/apcamargo/bioinformatics-snakemake-pipelines/tree/main/contig-aai-pipeline
+  - คำนวณ ANI: https://bitbucket.org/berkeleylab/checkv/src/master/scripts/anicalc.py
+- ฐานข้อมูล: Zenodo record 14886553
+
+### Platon — **[ปิด]** เปเปอร์เปิดไม่ได้
+
+- repo: https://github.com/oschwengers/platon
+- เปเปอร์ **403 Forbidden**: https://www.microbiologyresearch.org/content/journal/mgen/10.1099/mgen.0.000398
+- **ทุกอย่างเรื่อง Platon ในเอกสารนี้มาจาก README เท่านั้น** จำนวนลำดับ การ dedup และ
+  การแบ่ง split ยังไม่รู้ ถ้าจะอ้างต้องหาทางเปิดเปเปอร์ก่อน
+
+### MOB-suite — **[โค้ด]** README เท่านั้น
+
+- repo: https://github.com/phac-nml/mob-suite
+- ฐานข้อมูล: https://zenodo.org/records/10304948
+- **threshold ของ Mash ไม่พบใน README** มีแต่ชื่อฟิลด์ `primary_dist` / `secondary_dist`
+  ถ้าจะอ้างตัวเลขต้องไปดูเปเปอร์ 2018/2020 หรือโค้ด MOB-cluster
