@@ -92,12 +92,17 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
                     usable["cluster_id"].nunique(), usable["split_group_id"].nunique())
 
     # ------------------------------------------------- describe every cluster
+    usable["genus"] = usable["organism_name"].astype(str).str.split().str[0]
     rows = []
     for cid, group in usable.groupby("split_group_id", sort=True):
         types = set(group["replicon_type"])
         bucket = "mixed" if len(types) > 1 else next(iter(types))
+        # One split group can span organisms, because keep_assembly_together
+        # merges clusters that share an assembly. Stratification needs a single
+        # key per group, so the genus carrying most of the sequence wins.
         rows.append({
             "split_group_id": cid,
+            "genus": group.groupby("genus")["length"].sum().idxmax(),
             "cluster_ids": ";".join(sorted(set(group["cluster_id"]))),
             "bucket": bucket,
             "n_replicons": len(group),
@@ -115,6 +120,18 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     rng = np.random.default_rng(int(cfg["random_seed"]))
     assignment: dict[str, str] = {}
 
+    # Without stratification the quota fill is blind to taxonomy, so a genus
+    # holding a single cluster lands wholly in one split - and at a 70/15/15
+    # target that split is train 70% of the time. v2 came out with 465 of 750
+    # genera present in train alone and genus TVD(train,test) = 0.603 against a
+    # gate of 0.15. Measured on that same split, only 7.2% of the corpus sits in
+    # genera with one cluster, i.e. in genera that genuinely cannot span splits;
+    # the rest of the distance was the blind fill, not a structural limit.
+    strat_by = cfg["split"].get("stratify_by") or None
+    if strat_by is not None and strat_by not in cdf.columns:
+        raise ValueError(f"split.stratify_by={strat_by!r} is not a cluster column; "
+                         f"available: {sorted(cdf.columns)}")
+
     for bucket, bdf in cdf.groupby("bucket", sort=True):
         bdf = bdf.sort_values("split_group_id", kind="mergesort")
         order = rng.permutation(len(bdf))
@@ -126,14 +143,40 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
         total_w = int(bdf["weight"].sum())
         quota = {s: ratios[s] * total_w for s in SPLITS}
         filled = {s: 0 for s in SPLITS}
-        for row in bdf.itertuples(index=False):
-            # Assign to whichever split is furthest below its quota.
-            deficit = {s: (quota[s] - filled[s]) / max(quota[s], 1e-9) for s in SPLITS}
-            target = max(SPLITS, key=lambda s: (deficit[s], -SPLITS.index(s)))
-            assignment[row.split_group_id] = target
-            filled[target] += int(row.weight)
-        logger.info("  bucket %-11s clusters=%4d weight=%8d -> %s",
+
+        if strat_by is None:
+            strata = [(None, bdf)]
+        else:
+            # Heaviest stratum first, for the same reason the heaviest cluster
+            # goes first: the mass that is hardest to place should land while
+            # every quota is still open.
+            order = bdf.groupby(strat_by)["weight"].sum().sort_values(
+                ascending=False, kind="mergesort")
+            strata = [(k, bdf[bdf[strat_by] == k]) for k in order.index]
+
+        for _key, sdf in strata:
+            s_total = int(sdf["weight"].sum())
+            s_quota = {s: ratios[s] * s_total for s in SPLITS}
+            s_filled = {s: 0 for s in SPLITS}
+            for row in sdf.itertuples(index=False):
+                # Primary key - this stratum's own deficit. A genus with two or
+                # more clusters therefore spreads across splits instead of
+                # arriving whole, which is the entire point.
+                #
+                # Tie-break - the bucket-wide deficit. It is what decides a
+                # single-cluster genus, whose stratum deficits are all still 1.0.
+                # Without it the fixed SPLITS order would send every singleton to
+                # train, which is worse for TVD than the blind fill it replaces.
+                # With it they distribute towards 70/15/15 as before.
+                sd = {s: (s_quota[s] - s_filled[s]) / max(s_quota[s], 1e-9) for s in SPLITS}
+                gd = {s: (quota[s] - filled[s]) / max(quota[s], 1e-9) for s in SPLITS}
+                target = max(SPLITS, key=lambda s: (sd[s], gd[s], -SPLITS.index(s)))
+                assignment[row.split_group_id] = target
+                s_filled[target] += int(row.weight)
+                filled[target] += int(row.weight)
+        logger.info("  bucket %-11s clusters=%4d weight=%8d strata=%s -> %s",
                     bucket, len(bdf), total_w,
+                    len(strata) if strat_by else "-",
                     {s: filled[s] for s in SPLITS})
 
     usable["split"] = usable["split_group_id"].map(assignment)
@@ -190,6 +233,26 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     summary.to_csv(reports / f"split_summary{tag}.csv", index=False)
     logger.info("\n%s", summary.to_string(index=False))
 
+    # The gate that stratification exists for is computed on fragments, which do
+    # not exist yet. Weighting replicons by the fragments they will produce gives
+    # the same quantity up to step07's per-replicon cap, so this is an ESTIMATE -
+    # close enough to tell a working stratification from a broken one without
+    # waiting for step09, and not a substitute for the gate itself.
+    def _mix(split_name: str) -> pd.Series:
+        sub = usable[usable["split"] == split_name]
+        w = sub.groupby("genus")["expected_fragments"].sum()
+        return w / max(w.sum(), 1)
+
+    mix = pd.concat([_mix("train").rename("a"), _mix("test").rename("b")],
+                    axis=1).fillna(0.0)
+    genus_tvd = float((mix["a"] - mix["b"]).abs().sum() / 2)
+    tr_only = set(usable.loc[usable["split"] == "train", "genus"])
+    te_only = set(usable.loc[usable["split"] == "test", "genus"])
+    logger.info("genus TVD(train,test) ~= %.3f  (ประมาณจาก expected_fragments; "
+                "gate ต้องการ < 0.15) · genus train=%d test=%d ร่วม=%d · stratify_by=%s",
+                genus_tvd, len(tr_only), len(te_only), len(tr_only & te_only),
+                strat_by or "-")
+
     # Assemblies must not straddle splits either - they normally cannot,
     # because the whole assembly's replicons share cluster membership only by
     # similarity, so this is reported rather than enforced.
@@ -207,6 +270,8 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
         "balance_by": cfg["split"]["balance_by"],
         "random_seed": cfg["random_seed"],
         "keep_assembly_together": bool(cfg["split"].get("keep_assembly_together", False)),
+        "stratify_by": strat_by,
+        "genus_tvd_train_test_estimate": round(genus_tvd, 4),
         "split_groups": int(usable["split_group_id"].nunique()),
         "clusters_assigned": int(usable["cluster_id"].nunique()),
         "replicons_assigned": int(len(usable)),
