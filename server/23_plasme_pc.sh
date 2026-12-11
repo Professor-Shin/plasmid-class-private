@@ -1,0 +1,85 @@
+#!/bin/bash
+#SBATCH --job-name=plasme_pc
+#SBATCH --account=naruemon
+#SBATCH --qos=cpu40h
+#SBATCH --partition=cpu
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --time=08:00:00
+#SBATCH --output=%x-%j.out
+#SBATCH --error=%x-%j.out
+#
+# Build the protein-cluster vocabulary PLASMe's transformer reads, from OUR
+# train split only. Three stages, each skipped if its output is already there,
+# so a job that hits the wall is simply resubmitted:
+#
+#   1  extract train plasmid replicons        -> pc/ref_*.fna
+#   2  prodigal over the chunks in parallel   -> pc/ref_protein.faa
+#   3  PLASMe's own build_pc_db()             -> pc/db/prot.p2a  (diamond + mcl)
+#
+# Stage 3 calls build_pc_db() out of $PLASME_DIR/train_pc_model.py rather than
+# reimplementing diamond+mcl, so the clustering is theirs, not ours.
+#
+# NOTE: mcl is NOT in $ENV_PLASME. Install it there before the first run:
+#   conda install -p "$ENV_PLASME" -c bioconda mcl   # ships mcl and mcxload
+# (do NOT run conda clean - ~/.conda/pkgs is shared with other users)
+
+set -euo pipefail
+
+PROJECT="${PROJECT:?source server/env.sh first}"
+source "$PROJECT/server/env.sh"
+source "$PROJECT/server/lib.sh" 2>/dev/null || true
+
+CPUS="${SLURM_CPUS_PER_TASK:-16}"
+OUT="$PROJECT/baseline/plasme_arch/pc"
+META="$PROJECT/dataset pipeline1/data/metadata/replicons_split_v2.csv"
+FASTA_ROOT="$PROJECT/dataset pipeline1"
+PY="$ENV_PLASME/bin/python"
+
+mkdir -p "$OUT"
+
+for exe in prodigal diamond mcl mcxload; do
+  command -v "$ENV_PLASME/bin/$exe" >/dev/null 2>&1 || [[ -x "$ENV_PLASME/bin/$exe" ]] || {
+    echo "FATAL: $exe is not in $ENV_PLASME" >&2
+    echo "       conda install -p \"\$ENV_PLASME\" -c bioconda $exe" >&2
+    exit 1; }
+done
+export PATH="$ENV_PLASME/bin:$PATH"
+
+echo "=== 1/3  extract train plasmid replicons"
+if compgen -G "$OUT/ref_*.fna" > /dev/null; then
+  echo "    SKIP  $(ls "$OUT"/ref_*.fna | wc -l) chunks already present"
+else
+  "$PY" "$PROJECT/baseline/plasme_arch/make_ref_proteins.py" \
+      --metadata "$META" --split train --replicon-type plasmid \
+      --fasta-root "$FASTA_ROOT" --out-dir "$OUT" --chunks "$CPUS"
+fi
+
+echo "=== 2/3  prodigal -p meta over the chunks ($CPUS in parallel)"
+if [[ -s "$OUT/ref_protein.faa" ]]; then
+  echo "    SKIP  ref_protein.faa exists ($(grep -c '^>' "$OUT/ref_protein.faa") proteins)"
+else
+  ls "$OUT"/ref_*.fna | xargs -P "$CPUS" -I{} \
+      prodigal -m -p meta -q -i {} -a {}.faa -o /dev/null
+  cat "$OUT"/ref_*.fna.faa > "$OUT/ref_protein.faa"
+  echo "    $(grep -c '^>' "$OUT/ref_protein.faa") proteins"
+fi
+
+echo "=== 3/3  build_pc_db(): diamond all-vs-all + mcl"
+if [[ -s "$OUT/db/prot.p2a" ]]; then
+  echo "    SKIP  $OUT/db/prot.p2a exists"
+else
+  mkdir -p "$OUT/db"
+  cd "$PLASME_DIR"
+  "$PY" - "$OUT/ref_protein.faa" "$OUT/db" "$CPUS" <<'PY'
+import sys
+sys.path.insert(0, ".")
+from train_pc_model import build_pc_db
+faa, db_dir, threads = sys.argv[1], sys.argv[2], int(sys.argv[3])
+build_pc_db(faa, db_dir, threads)
+PY
+fi
+
+echo
+echo "=== done"
+ls -la "$OUT" "$OUT/db" | sed 's/^/  /'
