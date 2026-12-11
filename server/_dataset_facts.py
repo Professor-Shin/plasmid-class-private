@@ -16,11 +16,30 @@ import pandas as pd
 
 DATASET = Path(os.environ.get("DATASET_DIR", "dataset pipeline1/data/dataset_mixed"))
 
-EXPECTED = {
-    "train": {"fragments": 79094},
-    "validation": {"fragments": 16891},
-    "test": {"fragments": 16944, "assemblies": 116, "replicons": 129, "plasmid": 416},
+# Keyed by the dataset directory's name, because there is more than one now and
+# a check that silently asserts another build's counts is worse than no check.
+# dataset_v2 is the 2026-12-12 rebuild, after step06 gained genus stratification;
+# re-splitting changes every one of these, so they move together with the build.
+EXPECTED_BY_DATASET = {
+    "dataset_mixed": {
+        "train": {"fragments": 79094},
+        "validation": {"fragments": 16891},
+        "test": {"fragments": 16944, "assemblies": 116, "replicons": 129,
+                 "plasmid": 416},
+    },
+    "dataset_v2": {
+        "train": {"fragments": 25196},
+        "validation": {"fragments": 5931},
+        "test": {"fragments": 5607, "assemblies": 452, "replicons": 869,
+                 "plasmid": 1703},
+    },
 }
+
+EXPECTED = EXPECTED_BY_DATASET.get(DATASET.name)
+if EXPECTED is None:
+    print(f"NOTE: no expected counts recorded for {DATASET.name!r}; "
+          f"reporting only, nothing is asserted.\n"
+          f"      known: {sorted(EXPECTED_BY_DATASET)}")
 
 failures = []
 for split in ("train", "validation", "test"):
@@ -39,9 +58,10 @@ for split in ("train", "validation", "test"):
           f"{table['length'].sum() / 1e6:7.1f} Mbp | "
           f"fragments/assembly min {per_assembly.min()} "
           f"median {per_assembly.median():.0f} max {per_assembly.max()}")
-    for key, want in EXPECTED[split].items():
-        if facts[key] != want:
-            failures.append(f"{split}.{key}: expected {want}, found {facts[key]}")
+    if EXPECTED is not None:
+        for key, want in EXPECTED[split].items():
+            if facts[key] != want:
+                failures.append(f"{split}.{key}: expected {want}, found {facts[key]}")
 
 print()
 if failures:
@@ -50,6 +70,9 @@ if failures:
         print(f"  {line}")
     print("\nUpdate N_SHARDS in server/submit_all.sh (and the plan) before submitting.")
     sys.exit(1)
+
+if EXPECTED is None:
+    sys.exit(0)
 
 print("dataset matches the counts the Slurm requests were sized for")
 print(f"  Platon / MOB-suite array size = {EXPECTED['test']['assemblies']} "

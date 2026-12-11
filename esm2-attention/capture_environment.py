@@ -86,7 +86,17 @@ def esm_checkpoint(model_name: str) -> dict:
 
 def main():
     sys.path.insert(0, str(HERE))
-    cfg_path = HERE / "config.yaml"
+    # 22_esm_train.sh runs the whole ladder under one config chosen with
+    # ESM_CONFIG, then called this with no argument at all - so every v2 run
+    # recorded the laptop config's paths, which is a manifest that describes a
+    # run that did not happen. Same variable, same default, one source of truth.
+    cfg_arg = (sys.argv[1] if len(sys.argv) > 1
+               else os.environ.get("ESM_CONFIG") or "config.yaml")
+    cfg_path = Path(cfg_arg)
+    if not cfg_path.is_absolute():
+        cfg_path = HERE / cfg_path
+    if not cfg_path.exists():
+        sys.exit(f"FATAL: config {cfg_path} does not exist")
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     dataset_dir = (HERE / cfg["dataset_dir"]).resolve()
     results = (HERE / cfg["results_dir"]).resolve()

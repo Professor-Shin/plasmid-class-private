@@ -70,7 +70,7 @@ srun python -u summarize.py --config "$CONFIG"
 
 echo
 echo "--- record the environment"
-srun python -u capture_environment.py || echo "    (capture_environment.py failed; non-fatal)"
+srun python -u capture_environment.py "$CONFIG" || echo "    (capture_environment.py failed; non-fatal)"
 
 banner "training complete"
 RESULTS="$(python -c "
