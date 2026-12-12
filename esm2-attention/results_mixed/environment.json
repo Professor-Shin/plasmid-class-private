@@ -1,0 +1,260 @@
+{
+  "captured_at": "2026-10-28T02:31:09.258994+00:00",
+  "hardware": {
+    "logical_cpus": 128,
+    "machine": "x86_64"
+  },
+  "os": {
+    "system": "Linux",
+    "version": "#176-Ubuntu SMP Mon Aug 14 12:04:20 UTC 2023",
+    "edition": null
+  },
+  "python": {
+    "version": "3.11.17",
+    "executable": "/data/project/naruemon/siwakorn-s_plasmid_class/plasmid-class-private/envs/plasmid-ml/bin/python"
+  },
+  "packages": {
+    "torch": "2.5.1+cu124",
+    "transformers": "5.7.0",
+    "tokenizers": "0.22.2",
+    "safetensors": "0.7.0",
+    "biopython": "1.87",
+    "numpy": "2.2.6",
+    "pandas": "2.3.2",
+    "scikit-learn": "1.7.2",
+    "scipy": "1.16.3",
+    "PyYAML": "6.0.3"
+  },
+  "torch": {
+    "version": "2.5.1+cu124",
+    "cuda_available": true,
+    "default_num_threads": 16,
+    "parallel_info": [
+      "ATen/Parallel:",
+      "\tat::get_num_threads() : 16",
+      "\tat::get_num_interop_threads() : 128",
+      "OpenMP 201511 (a.k.a. OpenMP 4.5)",
+      "\tomp_get_max_threads() : 16",
+      "Intel(R) oneAPI Math Kernel Library Version 2024.2-Product Build 20240605 for Intel(R) 64 architecture applications",
+      "\tmkl_get_max_threads() : 16",
+      "Intel(R) MKL-DNN v3.5.3 (Git Hash 66f0cb9eb66affd2da3bf5f8d897376f04aae6af)",
+      "std::thread::hardware_concurrency() : 128",
+      "Environment variables:",
+      "\tOMP_NUM_THREADS : [not set]",
+      "\tMKL_NUM_THREADS : [not set]",
+      "ATen parallel backend: OpenMP"
+    ]
+  },
+  "thread_settings": {
+    "esm_extraction": 8,
+    "training": 2
+  },
+  "esm_checkpoint": {
+    "model_name": "facebook/esm2_t6_8M_UR50D",
+    "cache": "/data/project/naruemon/siwakorn-s_plasmid_class/plasmid-class-private/.hf/hub/models--facebook--esm2_t6_8M_UR50D",
+    "found": true,
+    "revision": [
+      "c731040fcd8d73dceaa04b0a8e6329b345b0f5df"
+    ],
+    "files": {
+      "model.safetensors": 31384292,
+      "config.json": 775,
+      "tokenizer_config.json": 95,
+      "vocab.txt": 93,
+      "special_tokens_map.json": 125
+    },
+    "n_parameters": 7409081,
+    "hidden_size": 320,
+    "n_layers": 6,
+    "weight_sha256": "6e9c93b2690494db62da7e0b5783057001a55441fb35ec4ce9c21ec98e989bb1"
+  },
+  "prototype": {
+    "09_train_esm2.py": {
+      "bytes": 9009,
+      "sha256": "a4048a504f733001e9403563448e7c78d799897506765d944cb0a1855e8a1cd3",
+      "modified": "2026-10-18T22:09:21.107879+00:00"
+    },
+    "10_esm_attention.py": {
+      "bytes": 8259,
+      "sha256": "6c6f613f530e561d1579e18d5a8883c3272556d54f7d5fbc68e7b94a4feb4a78",
+      "modified": "2026-10-18T22:09:21.108487+00:00"
+    },
+    "esm_attn_res.txt": {
+      "bytes": 1344,
+      "sha256": "81829f207c09ef72797d00ef3ecb25c8be2824dfa1dfde2d3a43133c3c2a1586",
+      "modified": "2026-10-18T22:09:21.109181+00:00"
+    }
+  },
+  "config": {
+    "path": "config.yaml",
+    "sha256": "4288817031dd18995522824a19eacfe96be4e399c810e0d5a4e516e8f33c7845",
+    "values": {
+      "upstream": {
+        "directory": "../old resource",
+        "files": [
+          "09_train_esm2.py",
+          "10_esm_attention.py"
+        ],
+        "previous_result": "esm_attn_res.txt"
+      },
+      "dataset_dir": "../dataset pipeline1/data/dataset_mixed",
+      "baseline_dir": "../baseline/results",
+      "cache_dir": "cache_mixed",
+      "results_dir": "results_mixed",
+      "fragment_length": null,
+      "random_seed": 42,
+      "variants": {
+        "esm2": [],
+        "esm2+gc": [
+          "gc"
+        ],
+        "esm2+ori": [
+          "ori"
+        ],
+        "esm2+gc+ori": [
+          "gc",
+          "ori"
+        ]
+      },
+      "esm": {
+        "model_name": "facebook/esm2_t6_8M_UR50D",
+        "hidden_size": 320,
+        "max_length": 1024,
+        "torch_threads": 8,
+        "batch_tokens": 8192
+      },
+      "orf": {
+        "min_length": 100,
+        "max_orfs": 10
+      },
+      "subsample": {
+        "train": {
+          "plasmid": 900,
+          "chromosome": 1100
+        },
+        "validation": {
+          "plasmid": 250,
+          "chromosome": 350
+        },
+        "test": {
+          "plasmid": 999999,
+          "chromosome": 600
+        }
+      },
+      "train": {
+        "epochs": 15,
+        "learning_rate": 0.001,
+        "weight_decay": 0.0001,
+        "dropout": 0.3,
+        "classifier_hidden": 64,
+        "batch_size": 1,
+        "n_seeds": 2,
+        "torch_threads": 2
+      }
+    }
+  },
+  "dataset": {
+    "directory": "/data/project/naruemon/siwakorn-s_plasmid_class/plasmid-class-private/dataset pipeline1/data/dataset_mixed",
+    "files": {
+      "test.csv": {
+        "bytes": 3190746,
+        "sha256": "5d84e5d618e0fbb00dacc22e7f6d439a9076ce76341ad90501903d6e0a71fb81",
+        "modified": "2026-10-18T22:09:20.073635+00:00"
+      },
+      "test.fasta": {
+        "bytes": 367413748,
+        "sha256": "eed93052e260f08333fe91b20cb6e9c7c5311dea235f341cb13f0a582ada174d",
+        "modified": "2026-10-27T18:42:46.326867+00:00"
+      },
+      "train.csv": {
+        "bytes": 14994420,
+        "sha256": "ffbc835a8190b693e10c6e528f8e34e8a39951dc09f20b3ab411af366cc298e2",
+        "modified": "2026-10-18T22:09:20.300935+00:00"
+      },
+      "train.fasta": {
+        "bytes": 1714588922,
+        "sha256": "1cae3fecfc0780d4f40c2d020323accfcdd5550ab41482811efa529ca75d3af9",
+        "modified": "2026-10-27T18:42:19.509051+00:00"
+      },
+      "validation.csv": {
+        "bytes": 3288538,
+        "sha256": "a9e29461d3b21dbb9ec3739710a7ee3fbabb4778998f67621165eb4865b1fdb7",
+        "modified": "2026-10-18T22:09:20.354962+00:00"
+      },
+      "validation.fasta": {
+        "bytes": 367743200,
+        "sha256": "de584bc2ab06863b41121237deaf3e76e49f3a8039d014225de3eea4fcc0aaa3",
+        "modified": "2026-10-27T18:42:32.990268+00:00"
+      }
+    }
+  },
+  "source": {
+    "capture_environment.py": {
+      "bytes": 6122,
+      "sha256": "b80958b5a3b61f5acbbaa5e5fc89226e0d18dc572a428c5cea2c12a3ca0e38b5",
+      "modified": "2026-10-18T22:09:21.095471+00:00"
+    },
+    "esm2/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "modified": "2026-10-18T22:09:21.096788+00:00"
+    },
+    "esm2/composition.py": {
+      "bytes": 7437,
+      "sha256": "453f85dfb552532a3f338007d30352cb74e81c31ac04d9cae0734e1dbb6b2a37",
+      "modified": "2026-10-18T22:09:21.097399+00:00"
+    },
+    "esm2/data.py": {
+      "bytes": 12335,
+      "sha256": "01a3a05946c4ca37836b257aef2f2fc15433dff1c775d74806ec3b79c9ba6e30",
+      "modified": "2026-10-18T22:09:21.098020+00:00"
+    },
+    "esm2/embed.py": {
+      "bytes": 4207,
+      "sha256": "b69ef6c0c66574274a44576c75dc14ec0a348a9b86d565ec187faab889259671",
+      "modified": "2026-10-18T22:09:21.098674+00:00"
+    },
+    "esm2/metrics.py": {
+      "bytes": 3860,
+      "sha256": "5d487ef989229bdc9575714a2e144c359e2cb79291278147cfefdbe5f973a844",
+      "modified": "2026-10-18T22:09:21.099235+00:00"
+    },
+    "esm2/model.py": {
+      "bytes": 3771,
+      "sha256": "c822efa1bf9cabb70f533638bede5abac5ff85874ad42baba4ff66110d720da8",
+      "modified": "2026-10-18T22:09:21.099623+00:00"
+    },
+    "esm2/orfs.py": {
+      "bytes": 1546,
+      "sha256": "cfd95db051873974ab2c1b03ebed07903d2065d524c784e8c874498d84f970c7",
+      "modified": "2026-10-18T22:09:21.100005+00:00"
+    },
+    "extract_features.py": {
+      "bytes": 11665,
+      "sha256": "5bc2e24d8a7207baf74fc4a521fbeb4967be9d0ad2e50aec9b0d77fd37d74329",
+      "modified": "2026-10-18T22:09:21.100539+00:00"
+    },
+    "merge_shards.py": {
+      "bytes": 6325,
+      "sha256": "6c827168fd437b09e75de2a6af4016fccfc6f253c498b790438bc35ce3910a9c",
+      "modified": "2026-10-18T22:09:21.101091+00:00"
+    },
+    "summarize.py": {
+      "bytes": 10317,
+      "sha256": "fcec37531dd3e17704957ecebce08f8da615f4d80ae468bde81eeb73be6b69dc",
+      "modified": "2026-10-18T22:09:21.105880+00:00"
+    },
+    "train_eval.py": {
+      "bytes": 22194,
+      "sha256": "7d3e0fff5987a6952f6e7f946cd2f5626fdb605f4445f77d8c25bcbca64180de",
+      "modified": "2026-10-18T22:09:21.106542+00:00"
+    },
+    "verify_components.py": {
+      "bytes": 10560,
+      "sha256": "b3bba1a3f0d3aa8f37df76579e2ea28ffadc41d252f1357d12a21e473469f490",
+      "modified": "2026-10-18T22:09:21.107057+00:00"
+    }
+  },
+  "cache": null,
+  "random_seed": 42
+}

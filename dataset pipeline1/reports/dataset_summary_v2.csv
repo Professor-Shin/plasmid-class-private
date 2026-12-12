@@ -1,0 +1,4 @@
+split,fragments,fragments_chromosome,fragments_plasmid,plasmid_fraction,replicons,chromosomes,plasmids,assemblies,clusters,species,total_bp,fragment_ratio
+train,25196,17784,7412,0.294174,3963,2225,1738,2098,3182,1751,509258815,0.6859
+validation,5931,3823,2108,0.355421,899,480,419,444,727,380,120956506,0.1615
+test,5607,3904,1703,0.303727,869,488,381,452,720,379,111396846,0.1526

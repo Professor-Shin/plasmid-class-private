@@ -1,0 +1,4 @@
+split,target_ratio,clusters,split_groups,assemblies,replicons,chromosomes,plasmids,total_bp,expected_fragments,expected_fragments_chromosome,expected_fragments_plasmid,actual_fragment_ratio
+train,0.7,3182,1463,2098,3963,2225,1738,9179559830,9177575,8963490,216069,0.6999
+validation,0.15,727,315,444,899,480,419,1967616872,1967164,1876167,91449,0.15
+test,0.15,720,333,452,869,488,381,1967613765,1967173,1910923,56690,0.15

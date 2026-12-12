@@ -1,0 +1,4 @@
+split,fragments_in,fragments_kept,plasmid_in,plasmid_kept,plasmid_orphan,chromosome_in,chromosome_kept,chromosome_short_of_quota,genera_plasmid,genera_chromosome,ratio_used,positive_rate
+train,25196,16090,7412,7412,0,17784,8678,9099,324,734,2.3994,0.4607
+validation,5931,3558,2108,2108,0,3823,1450,2376,98,215,1.8136,0.5925
+test,5607,3517,1703,1703,0,3904,1814,2091,101,219,2.2924,0.4842
