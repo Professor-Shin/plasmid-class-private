@@ -4,11 +4,25 @@
 #SBATCH --error=server/logs/cluster-build-%j.err
 #SBATCH --partition=cpu
 #SBATCH --qos=cpu40h
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
-#SBATCH --time=12:00:00
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=128G
+#SBATCH --time=24:00:00
 #
+#   sbatch --array=1-20%10 server/08b_sketch.sh   # ทำก่อนเสมอที่สเกลใหญ่
 #   sbatch server/09_cluster_build.sh
+#
+# cpus-per-task=4: job 432966 จอง 16 คอร์ ใช้เฉลี่ย 0.90 (TotalCPU 27:30 จาก
+# elapsed 30:30) ขั้นนี้เป็นเธรดเดียวแทบทั้งหมด 4 คือเผื่อ pandas กับ IO
+#
+# mem=128G: v2 พีค 1.70 GiB ที่ 5,731 replicon โครงสร้างที่กินคือ inverted index
+# ของ hash — 2,000 hash ต่อ replicon = 11.46M รายการ คิดเป็น ~140 ไบต์/รายการ
+# ที่ 155,321 replicon เป็น 310.6M รายการ ≈ 43.5 GB บวก sketch array 2.5 GB
+# ≈ 47 GB และยังไม่รวม candidate set ซึ่งประเมินล่วงหน้าไม่ได้ 64G เดิมจึงตึงเกิน
+# cuaim-fat-02 มี 2.96 TB ขอ 128G ไม่ทำให้รอคิวนานขึ้นอย่างมีนัยสำคัญ
+#
+# time=24:00:00: หลังมี 08b แล้ว sketching ~9.1 ชม. หายออกจากขั้นนี้ ที่เหลือคือ
+# QC, pairwise (ประเมินไม่ได้), split, fragments (~1.1 ชม. ถอดจาก 162.5 s ของ v2)
+# เพดาน cpu40h คือ 4 วัน ยังเหลือที่ให้ขยายถ้า pairwise โตกว่าที่คิด
 #
 # QC -> cluster -> split -> fragment -> audit, all from the v2 config. The three
 # things that differ from v1 live in that config, not here:

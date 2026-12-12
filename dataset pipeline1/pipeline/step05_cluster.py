@@ -41,6 +41,7 @@ away.
 from __future__ import annotations
 
 import math
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -278,11 +279,24 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
         # interrupted run - or a re-run with a different ANI threshold - does
         # not have to re-read every genome.
         cache_path = meta_dir / f"sketch_cache_k{k}_s{size}.npz"
+        chunk_dir = meta_dir / f"sketch_cache_k{k}_s{size}"
         cache: dict[str, np.ndarray] = {}
         if cache_path.exists():
             with np.load(cache_path) as npz:
                 cache = {name: npz[name] for name in npz.files}
             logger.info("Loaded %d cached sketches from %s", len(cache), cache_path)
+        # Chunks written by server/_sketch_prepass.py, which sketches in parallel
+        # shards and flushes as it goes. One file per 2,000 replicons rather than
+        # one file for all of them, because rewriting a 2.5 GB cache after every
+        # flush would cost more than the sketching it protects.
+        if chunk_dir.is_dir():
+            n_before, parts = len(cache), sorted(chunk_dir.glob("*.npz"))
+            for part in parts:
+                with np.load(part) as npz:
+                    for name in npz.files:
+                        cache[name] = npz[name]
+            logger.info("Loaded %d more sketches from %d chunks in %s",
+                        len(cache) - n_before, len(parts), chunk_dir)
 
         sketches: list[np.ndarray] = [np.empty(0, dtype=np.uint64)] * len(usable)
         wanted: dict[str, dict[str, int]] = defaultdict(dict)
@@ -293,6 +307,7 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
                 wanted[row.source_fasta][row.sequence_id] = pos
 
         ids = usable["replicon_id"].tolist()
+        fresh: dict[str, np.ndarray] = {}
         done, todo = 0, sum(len(v) for v in wanted.values())
         logger.info("Sketching %d replicons (%d served from cache)",
                     todo, len(usable) - todo)
@@ -303,12 +318,21 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
                     continue
                 sketches[pos] = sketch(seq, k, size)
                 cache[ids[pos]] = sketches[pos]
+                fresh[ids[pos]] = sketches[pos]
                 done += 1
                 if done % 100 == 0:
                     logger.info("  sketched %d/%d replicons", done, todo)
-        if todo:
-            np.savez_compressed(cache_path, **cache)
-            logger.info("Wrote sketch cache %s (%d entries)", cache_path, len(cache))
+        if fresh:
+            # Only what this run computed, into its own chunk. Rewriting the
+            # whole merged cache here would mean a multi-GB write at full scale
+            # just to record a handful of stragglers the prepass missed.
+            chunk_dir.mkdir(parents=True, exist_ok=True)
+            out = chunk_dir / f"step05_{len(list(chunk_dir.glob('step05_*.npz'))):04d}.npz"
+            tmp = out.with_suffix(".npz.tmp")
+            with open(tmp, "wb") as fh:   # a path not ending .npz makes savez append one
+                np.savez_compressed(fh, **fresh)
+            os.replace(tmp, out)
+            logger.info("Wrote %d newly sketched replicons to %s", len(fresh), out)
 
         # ------------------------------------------------ candidate generation
         inverted: dict[int, list[int]] = defaultdict(list)

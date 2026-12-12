@@ -4,13 +4,27 @@
 #SBATCH --error=server/logs/label-qc-%A_%a.err
 #SBATCH --partition=cpu
 #SBATCH --qos=cpu40h
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=16G
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
 #SBATCH --time=08:00:00
 #
-#   PREP=1 sbatch server/08_label_qc.sh            # step03 ครั้งเดียว ต้องทำก่อน
-#   sbatch --array=1-8%5 server/08_label_qc.sh     # ตรวจ
-#   MERGE=1 sbatch server/08_label_qc.sh           # รวมผล + เปลี่ยนป้าย
+#   PREP=1 sbatch server/08_label_qc.sh                        # step03 ครั้งเดียว ต้องทำก่อน
+#   N_SHARDS=200 sbatch --array=1-200%40 server/08_label_qc.sh # ตรวจ (ต้องตรงกัน)
+#   MERGE=1 sbatch server/08_label_qc.sh                       # รวมผล + เปลี่ยนป้าย
+#
+# cpus-per-task=1 ไม่ใช่การประหยัดแบบขอไปที: วัดจาก array 431995 (2,994 assembly)
+# งานจอง 8 คอร์ต่อ shard แต่ใช้เฉลี่ย 1.11 คอร์ เพราะ prodigal เป็นเธรดเดียวโดย
+# ธรรมชาติ และ hmmsearch ที่ได้ --cpu 8 ก็ดึงไปได้ไม่ถึง ผลคือจอง 354.8 CPU-h
+# เพื่อใช้จริง 49.2 CPU-h — 86% ของที่จองถูกคิดเงินไปกับคอร์ที่นั่งว่าง
+# ที่ 65,691 assembly ส่วนต่างนี้คือ 7,784 เทียบกับ 1,079 CPU-h
+#
+# แลกมาด้วย wall ต่อ shard ที่ยาวขึ้นไม่เกิน 11% (ขอบบนจากอัตราขนาน 1.11 ที่วัดได้)
+# ชดเชยด้วยการเพิ่มจำนวน shard แทน: ที่ 200 shard คาด ~5.4 ชม./shard จาก 973
+# shard-ชม. ที่ถอดจาก 44.35 shard-ชม. ของ v2 — ยังอยู่ใต้ --time=08:00:00
+# เพดาน array ของคลัสเตอร์คือ MaxArraySize=1001 อย่าเกิน
+#
+# mem=4G: MaxRSS ที่วัดได้ของ shard หนัก ๆ อยู่ที่ 173-228 MB ส่วน 16G เดิม
+# ไม่มีที่มา การขอน้อยลงทำให้ shard ลงโหนดเดียวกันได้มากขึ้น คิวจึงเดินเร็วขึ้น
 #
 # The geNomad rule: a replicon carrying >= CORE_GENE_MIN single-copy core genes
 # is chromosome-like, whatever its length. This replaces the PlasmidHunter size
