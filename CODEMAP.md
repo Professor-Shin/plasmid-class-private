@@ -1,0 +1,845 @@
+# CODEMAP
+
+คู่มือโค้ดทีละไฟล์ กติกาและรูปแบบอยู่ใน `CLAUDE.md` หัวข้อ "CODEMAP — คู่มือโค้ดทีละไฟล์"
+ต้องอัปเดตในรอบเดียวกับที่แก้โค้ด ส่วนประวัติการตัดสินใจอยู่ที่ `WORKLOG.md`
+
+สร้างครั้งแรก 2026-12-19 จากการอ่านโค้ดทุกไฟล์ (124 ไฟล์ · 14,769 บรรทัด)
+ไฟล์ที่ยังไม่ครอบคลุม: `slide/_deck_src/*`, `old resource/*`,
+`dataset pipeline1/{verify_dataset,analyze_population,make_genus_matched}.py`,
+`server/01b_rebuild_fasta_from_ncbi.py`
+
+---
+
+## กับดักที่ใช้กับทั้งโปรเจกต์
+
+อ่านสี่ข้อนี้ก่อน เพราะมันอธิบายความผิดพลาดที่เกิดซ้ำได้มากที่สุด
+
+**1. ไฟล์ใน `metadata_dir` ครึ่งหนึ่งไม่มี suffix เวอร์ชัน** `config.yaml` (v1) และ
+`config_v2.yaml` ชี้ `data/metadata` เหมือนกัน ไฟล์ที่มี suffix จาก `report_tag`
+อยู่ร่วมกันได้ (`clusters_v2.csv`, `fragments_v2.csv`, `replicons_split_v2.csv`,
+`cluster_assignments_v2.csv`) ส่วนที่ **ไม่มี** จะถูกรอบล่าสุดทับเสมอ:
+`assemblies.csv` · `assemblies_filtered_all.csv` · `download_status.csv` ·
+`replicons.csv` · `sketch_cache_k21_s2000.npz`
+
+**2. sketch cache ไม่ตรวจว่า id ตรงกับ sequence** `step05_cluster.py` หาใน cache
+ด้วย `replicon_id` อย่างเดียว ไม่เทียบ sha256 และ `replicon_id` คือ
+`<accession>_<chr|p|unk><ลำดับภายในชนิดนั้น>` ถ้าป้ายของ replicon ตัวใดเปลี่ยน
+ลำดับของตัวอื่นใน assembly เดียวกันเลื่อน แล้ว cache จะคืน sketch ของ sequence อื่น
+**เงียบ ๆ** วิธีกัน: แยก `metadata_dir` ต่อเวอร์ชัน
+
+**3. สี่ path ของฝั่งโมเดลต้องขยับพร้อมกัน** `dataset_dir` `cache_dir` `results_dir`
+`baseline_dir` ชื่อไฟล์ cache สร้างจาก split + shard เท่านั้น ไม่มี identity ของ
+dataset ขยับ `dataset_dir` แต่ลืม `cache_dir` = ใช้ embedding ของเวอร์ชันเก่า
+โดยไม่มี error
+
+**4. baseline 8 จาก 9 ไฟล์รับ `--config` ไม่ได้** ฮาร์ดโค้ด `baseline/config.yaml`
+ซึ่งชี้ v1 มีแค่ `run_zou_mixed.py` ที่รับได้ การ retrain baseline บน v2/v3
+จึงต้องแก้สคริปต์ก่อน ไม่ใช่แค่สร้าง config ใหม่
+
+---
+
+# `dataset pipeline1/` — ไปป์ไลน์สร้างชุดข้อมูล
+
+### `run_pipeline.py`
+**ทำอะไร** เรียก step01–07 ตามลำดับด้วย config เดียว
+**ทำงานยังไง** `main()` อ่าน `--config` เลือก step จาก `--steps`/`--from` แล้วเรียก
+ทีละตัว ไม่ส่งข้อมูลระหว่าง step — แต่ละ step อ่านไฟล์ที่ step ก่อนหน้าเขียนไว้ใน
+`metadata_dir` log ลง `logs/pipeline.log`
+**ต้องระวัง** ไม่ใส่ `--config` จะใช้ `config.yaml` (v1) **เงียบ ๆ** · `--steps` ถูก
+`sorted(set())` สั่งสลับลำดับไม่ได้ · docstring อ้างว่าทุก step idempotent แต่จริง ๆ
+มีแค่ step02 (FASTA ที่ md5 ผ่าน) กับ step05 (sketch cache) ที่ข้ามงานเดิม
+**แก้ล่าสุด** `85acb60` 2026-09-24 — commit แรกของโปรเจกต์
+
+### `pipeline/utils.py`
+**ทำอะไร** ตัวช่วยร่วม: โหลด config, logger, บัญชีจำนวนที่หายต่อ stage, manifest, อ่าน FASTA
+**ทำงานยังไง** `load_config` ตั้ง `PROJECT_ROOT` เป็นโฟลเดอร์ `dataset pipeline1/`
+ทุก path ใน config resolve เทียบโฟลเดอร์นี้ · `path_for` **สร้างโฟลเดอร์ให้ทันที**
+ทุกครั้งที่เรียก · `min_fragment_length` คืน `length_sampling.min` (1000) เมื่อ mode
+เป็น `random_length` ไม่งั้นคืน `fragments.length` · `report_tag` ให้ suffix
+**ต้องระวัง** `get_logger` เป็น logger ระดับ process ไม่ใช่ต่อ config · `min_fragment_length`
+คือเหตุผลที่ step05/06 ใช้ 1000 แทน 5000 แต่ **step04 ไม่เรียกฟังก์ชันนี้** ·
+`update_manifest` เก็บ `source` กับ `random_seed` ของรอบแรกที่เขียนไฟล์ ไม่อัปเดต
+**แก้ล่าสุด** `88e207e` 2026-10-14 — รองรับ fragment ความยาวผสม และ feature GC/ori
+
+### `pipeline/step01_filter_assemblies.py`
+**ทำอะไร** อ่าน `assembly_summary.txt` กรองตามเกณฑ์ใน config แล้วเลือก assembly ที่จะโหลด
+**ทำงานยังไง** `find_header_line` หาแถว header เอง (ห้ามใช้ `comment="#"`) ·
+`run` กรองตามลำดับ assembly_level → version_status → group → GCF_ → ftp_path →
+excluded_from_refseq · เขียนพูลเต็มที่ `assemblies_filtered_all.csv` แล้วเขียน
+ที่เลือกแล้วที่ `assemblies.csv`
+**ต้องระวัง** `config_v2.yaml` ตั้ง `sampling.enabled: false` ผลคือ `assemblies.csv`
+= พูลเต็ม ไม่ใช่ตัวอย่าง v2 ตั้งใจให้ `server/06_select.sh` เขียนทับไฟล์นี้แทน
+**อย่ารัน step01 ด้วย config v2 แล้วต่อ step02 ตรง ๆ** · ถ้า `data/raw/assembly_summary.txt`
+มีอยู่แล้วจะใช้เลย ไม่ตรวจว่าตรงกับ `source.url`
+**แก้ล่าสุด** `85acb60` 2026-09-24 — commit แรก
+
+### `pipeline/step02_download_fasta.py`
+**ทำอะไร** โหลด `*_genomic.fna.gz` และ `*_assembly_report.txt` ของทุกแถวใน `assemblies.csv`
+**ทำงานยังไง** `ThreadPoolExecutor` ตาม `download.workers` · โหลด `md5checksums.txt`
+ก่อน ถ้ามี `.fna.gz` แล้วตรวจ md5 ผ่านก็ข้าม · `fetch` เขียน `.part` แล้ว `replace`
+กันไฟล์ขาด · เขียน `download_status.csv` และ `reports/download_failures.csv`
+**ต้องระวัง** การ "ข้าม" ยังต้องอ่านไฟล์ทั้งไฟล์เพื่อคำนวณ md5 ทุกรอบ — พูลใหญ่จะช้า ·
+md5 ไม่ตรงถูก `unlink` แล้วโหลดใหม่เงียบ ๆ · โหลด assembly report ไม่ได้ **ไม่ถือว่า fail**
+step03 จะตกไปใช้ defline · `fasta_dir` ใช้ร่วมทุกเวอร์ชันและไม่เคยลบของเก่า
+**แก้ล่าสุด** `85acb60` 2026-09-24 — commit แรก
+
+### `pipeline/step03_parse_replicons.py`
+**ทำอะไร** แตก FASTA เป็น replicon รายเรคคอร์ด ติดป้าย chromosome / plasmid / unknown
+**ทำงานยังไง** ใช้ assembly report ก่อน (`Assigned-Molecule-Location/Type` + role ต้อง
+เป็น `assembled-molecule`) แล้วค่อย defline ลำดับนี้มาจาก `replicons.classification_sources` ·
+คำนวณ `gc_content` `non_acgt` `sha256` ต่อ replicon · เขียน `metadata/replicons.csv`
+**ต้องระวัง** `replicon_id = <acc>_<chr|p|unk><ลำดับภายในชนิด>` — ป้ายเปลี่ยน ID เลื่อน
+และ sketch cache ของ step05 ใช้ ID นี้เป็น key (ดูกับดักข้อ 2) · `chromid` ใน defline
+และ `linkage group` ใน report นับเป็น chromosome · `08_label_qc.sh` โหมด MERGE
+**เขียนทับ** `replicons.csv` หลัง step03 (สำรองไว้ที่ `replicons.pre_qc.csv`)
+รัน step03 ใหม่จะทับผล QC นั้น
+**แก้ล่าสุด** `85acb60` 2026-09-24 — commit แรก
+
+### `pipeline/step04_qc.py`
+**ทำอะไร** วัดคุณภาพ replicon และ assembly เป็นตาราง ไม่ทิ้งแถวไหนเลย
+**ทำงานยังไง** อ่าน `assemblies.csv` `download_status.csv` `replicons.csv` แล้วนับ
+ชนิด replicon, assembly ที่มีทั้งสองชนิด, sha256 ซ้ำ, non-ACGT, replicon สั้น,
+สถิติความยาว · เขียน `reports/data_qc.{csv,txt}`, `qc_per_assembly.csv`,
+`qc_duplicate_sequences.csv`
+**ต้องระวัง** **ใช้ `fragments.length` (5000) เสมอ แม้ mode เป็น `random_length`**
+ซึ่ง step05/06 ใช้ 1000 ตัวเลข `replicons_shorter_than_fragment_length` กับ
+`expected_fragments` ในรายงานนี้จึงเป็นของ 5 kb ไม่ใช่ชุดที่สร้างจริง · ผลไม่มี suffix
+**แก้ล่าสุด** `85acb60` 2026-09-24 — commit แรก
+
+### `pipeline/step05_cluster.py`
+**ทำอะไร** จัดกลุ่ม replicon ที่ซ้ำหรือคล้ายกันด้วย MinHash (Mash ANI) + containment
+เพื่อใช้เป็นหน่วยแบ่ง split — **ไม่ตัดแถวทิ้ง**
+**ทำงานยังไง** เลือก chromosome/plasmid ที่ยาว ≥ `min_fragment_length(cfg)` ·
+รวม sha256 ซ้ำด้วย union-find · sketch แบบ bottom-k บน canonical k-mer ·
+สร้างคู่ผู้สมัครจาก inverted index (ตัด hash ที่อยู่ใน >500 replicon) ·
+เชื่อมเมื่อ `ani ≥ 0.95 และ length_ratio ≥ 0.90` หรือ `containment ≥ 0.90 และ sample ≥ 50`
+**ต้องระวัง** sketch cache อ่านทั้งไฟล์ `.npz` เดิมและโฟลเดอร์ chunk ที่
+`_sketch_prepass.py` เขียน · sketch ใหม่เขียนลง chunk เท่านั้น ไฟล์ `.npz` ใหญ่
+เป็น read-only · replicon ที่ถูกตัดออก (unknown หรือสั้นกว่า min) ได้ `cluster_id = ""`
+**ไม่ใช่ singleton** ตามที่คอมเมนต์บอก และ step06 กรองทิ้ง · `compare_across_replicon_types: true`
+ทำให้ chromosome–plasmid ที่คล้ายกันรวมเป็นคลัสเตอร์เดียวได้
+**แก้ล่าสุด** `4152576` 2026-12-13 — อ่าน chunk ที่ `08b_sketch.sh` ทำไว้ล่วงหน้า
+และเขียน sketch ใหม่เป็น chunk แทนการเขียนไฟล์เดียวตอนจบ กันงาน 9 ชม. หายเมื่อโดน
+time limit ตัด
+
+### `pipeline/step06_split.py`
+**ทำอะไร** แบ่ง train/validation/test ระดับ cluster ด้วย greedy quota fill ตามชนิด
+ของ cluster และ genus
+**ทำงานยังไง** ถ้า `keep_assembly_together: true` รวม cluster ที่แชร์ assembly เป็น
+`split_group_id` เดียว · แบ่ง bucket เป็น chromosome-only / plasmid-only / mixed
+แล้วเติมโควตาแยกต่อ bucket · `stratify_by: genus` ใช้ deficit ของ stratum ก่อน
+แล้วใช้ deficit ของ bucket เป็น tie-break · ตรวจ leak แล้ว raise ถ้า cluster
+อยู่มากกว่าหนึ่ง split
+**ต้องระวัง** `weight = length // min_fragment_length` ไม่รู้จัก `max_per_replicon`
+โควตา 70/15/15 จึงคิดจากความยาว ไม่ใช่จำนวน fragment จริงหลัง cap 8 — `actual_fragment_ratio`
+และ genus TVD ในรายงานนี้เป็น **ค่าประมาณ** gate จริงต้องดูผลจาก `_audit_gates.py` ·
+genus คือคำแรกของ `organism_name` ไม่ใช่ taxonomy จริง · log ที่บอกว่า assembly ข้าม
+split เป็นเรื่อง "expected" ล้าสมัยสำหรับ v2 ที่ตั้งใจให้เป็น 0
+**แก้ล่าสุด** `8872304` 2026-12-11 — กระจาย genus ข้าม train/val/test แทนที่จะปล่อย
+ให้ไปกองที่ split เดียว
+
+### `pipeline/step07_fragments.py`
+**ทำอะไร** ตัด replicon ที่แบ่ง split แล้วเป็น fragment ลง FASTA และ CSV ของแต่ละ split
+**ทำงานยังไง** จัดกลุ่มตามไฟล์ FASTA เพื่ออ่านไฟล์ละครั้ง · mode `random_length`
+สุ่มความยาว log-uniform 1,000–100,000 ด้วย RNG ที่ผูกกับ `replicon_id` ส่วนท้ายที่
+สั้นกว่า min ถูกรวมเข้าหน้าต่างก่อนหน้า · `max_per_replicon` > 0 แล้วสุ่มเลือกเก็บ
+`cap` หน้าต่าง · ทิ้ง fragment ที่ non-ACGT เกินเกณฑ์
+**ต้องระวัง** `dataset_dir` มาจาก `fragments.output_dir_key` ถ้า config ไม่ระบุจะตกไป
+`data/dataset` (ชุด 5 kb เดิม) **แล้วเขียนทับ** · FASTA เปิดแบบ `"w"` ตั้งแต่ต้น
+รันพังกลางทางเหลือไฟล์ถูกตัด · `fragment_id` เป็นเลขลำดับ จึงไม่คงที่ข้ามเวอร์ชัน ·
+cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึงอาจได้น้อยกว่า cap
+**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+
+---
+
+# `server/` — สคริปต์ Slurm
+
+ลำดับการรันของสาย v2/v3: `00` → `_fetch_gtdb_markers.sh` → `03` → `04` → `05` →
+`06` → `07` → `08 PREP` → `08 array` → `08 MERGE` → `08b` → `09`
+สาย baseline/โมเดล (ยังเป็น v1 ทั้งหมด): `10` → `11/12/16/17` → `13` → `14` · `18` · `20` → `21` → `22` · `30`
+
+### `server/env.sh`
+**ทำอะไร** กำหนดค่าเฉพาะ CU-AIM ทั้งหมดให้สคริปต์อื่น `source`
+**ทำงานยังไง** `source env.local.sh` ก่อน แล้วตั้ง default แบบ `: "${VAR:=...}"`
+ค่าที่ตั้งไว้แล้วชนะ · ฝั่ง CPU `QOS_CPU=cpu40h` `CPUS_PER_TOOL=8` `MAX_PARALLEL=5` ·
+ฝั่ง GPU `QOS_GPU=gpu40g` `GRES_GPU=gpu:7g.40gb:1` `TIME_EMBED/TIME_TRAIN=08:00:00` ·
+ชุด v2 `DATASET_CONFIG=config_v2.yaml` `TARGET_ASSEMBLIES=1000` `MAX_PER_SPECIES=2`
+`CORE_GENE_MIN=2` `CHROMID_POLICY=separate` `N_SHARDS=8` `FRAG_CAP=8`
+**Slurm** ไม่ใช่ sbatch
+**ต้องระวัง** `PROJECT` default เป็น placeholder ต้องตั้งใน `env.local.sh` (gitignored)
+มีแต่ `00` ที่เช็ก · `DATASET_DIR` `REPO` `SHARD_DIR` `TOOL_OUT` `SERVER_LOGS` `SNAPSHOT_DIR`
+เป็น `export X=...` **ตรง ๆ ไม่ใช่ `:=`** ตั้งทับจากข้างนอกไม่ได้ · `DATASET_DIR`
+ล็อก v1 ไว้ สาย v2/v3 ต้องใช้ `DATASET_V2_DIR` · `TARGET_ASSEMBLIES` default 1000
+ชุดใหญ่ต้องตั้งเอง
+**แก้ล่าสุด** `af512d5` 2026-12-08 — ให้ audit ตรวจชุดที่ build นี้สร้าง ไม่ใช่ชุดที่มันแทนที่
+
+### `server/lib.sh`
+**ทำอะไร** ฟังก์ชันช่วยที่ job script ทุกตัว source ต่อจาก env.sh
+**ทำงานยังไง** `cuaim_modules [gpu]` ทำ `module purge` แล้วโหลด conda (+CUDA) ·
+`cuaim_activate <prefix>` เปิด env ด้วย path เต็ม · `run_tool` เลือก conda/singularity ·
+`timed_tool` ห่อด้วย `_timed_run.py` เก็บ wall/CPU/RSS · `shard_for_task` แปลง
+array index เป็นบรรทัดของ manifest
+**Slurm** ไม่ใช่ sbatch
+**ต้องระวัง** ทุก job ต้องเรียก `cuaim_modules` เอง batch job ไม่รับโมดูลจากเทอร์มินัล
+ที่ submit · `shard_for_task` ล้มถ้าไม่มี `manifest.csv` (ต้องรัน 10 ก่อน) ·
+singularity รองรับแค่ platon กับ mob_recon
+**แก้ล่าสุด** `e4a8a68` 2026-11-03 — โหลด libstdc++ ของ env ก่อน torch ดึงของระบบเข้ามา
+
+### `server/00_setup_envs.sh`
+**ทำอะไร** ตั้งค่าครั้งเดียว: สร้าง conda env 5 ตัว โหลด DB ของ 4 เครื่องมือ และ cache น้ำหนัก ESM-2
+**ทำงานยังไง** เลือก solver (mamba → libmamba → classic) · `create_env` ข้ามถ้ามี
+`.setup_ok` ไม่งั้น `rm -rf` แล้วสร้างใหม่ · ลำดับ plasmid-ml → platon → mobsuite →
+plasme → plasmidhunter แล้วโหลด DB (PLASMe 12.4 GB, curl resume, เช็ก md5)
+**Slurm** ไม่ใช่ sbatch — ต้องรันใน `srun --pty`
+**ต้องระวัง** รันบน login node ตรง ๆ โดน OOM kill (exit 137) · env ที่ไม่มี `.setup_ok`
+**โดน `rm -rf` ทิ้ง** รวมถึง env ที่สร้างเองไว้ก่อน · **ไม่ลง `mcl`** ใน env plasme
+ซึ่ง `23` ต้องใช้ ต้องลงเอง · ใช้ดิสก์ราว 36 GB
+**แก้ล่าสุด** `885a3f5` 2026-11-02 — resume การโหลด PLASMe แทนที่จะยอมแพ้ที่ 3 GB
+
+### `server/01_sync_from_laptop.sh`
+**ทำอะไร** rsync ชุดข้อมูล v1 และผลเดิมจากแล็ปท็อปขึ้น CU-AIM พร้อมทำ manifest md5
+**ทำงานยังไง** รันบน**แล็ปท็อป** ไม่ source env.sh ต้องตั้ง `CUAIM_USER` และ `PROJECT` ·
+ส่ง 14 รายการ เขียน md5 ของ 8 รายการแรกลง `server/dataset_md5.txt`
+**Slurm** ไม่ใช่ sbatch
+**ต้องระวัง** ต้องต่อ VPN จุฬา ใช้ key + IP ตรง ไม่ผ่าน alias `cuaim` · **ของ v1 เท่านั้น** ·
+ไม่ส่งโค้ด ต้อง `git pull` บนเซิร์ฟเวอร์เอง · **rsync ทับ** `baseline/results_mixed`
+และ `esm2-attention/results_mixed` บนเซิร์ฟเวอร์
+**แก้ล่าสุด** `1b198e8` 2026-10-19 — แก้ glibc/torch ไม่เข้ากัน
+
+### `server/02_verify_data.sh`
+**ทำอะไร** ตรวจว่าข้อมูลที่ sync มาเหมือนต้นฉบับก่อนใช้คอมพิวต์
+**ทำงานยังไง** `md5sum -c server/dataset_md5.txt` แล้วรัน `verify_dataset.py` และ
+`server/_dataset_facts.py`
+**Slurm** cpu / cpu40h / 2 cpu / 8G / 01:00:00
+**ต้องระวัง** ต้องรัน 01 ก่อน · **ตรวจ v1 เท่านั้น** `DATASET_DIR` ล็อกไว้ ใช้ยืนยัน v2 ไม่ได้
+**แก้ล่าสุด** `8ed6630` 2026-10-26 — จัดเอกสารและสคริปต์ฝั่งเซิร์ฟเวอร์ให้ตรงกัน
+
+### `server/03_fetch_sources.sh`
+**ทำอะไร** แช่แข็ง `assembly_summary.txt` ของ RefSeq เป็น snapshot ลงวันที่ แล้วรัน step01
+**ทำงานยังไง** โหลดจาก NCBI ไป `data/sources/$SOURCE_SNAPSHOT/` ข้ามถ้ามีแล้ว ·
+เขียน `MANIFEST.txt` (sha256, bytes, rows, RefSeq release) · copy ไป
+`data/raw/assembly_summary.txt` · `run_pipeline.py --steps 1`
+**Slurm** ไม่ใช่ sbatch (login node เพราะต้องมีเน็ต)
+**ต้องระวัง** `cp -f` **ทับ** `data/raw/assembly_summary.txt` · snapshot ที่มีแล้ว
+ไม่ถูกโหลดใหม่ อยากได้ catalogue ใหม่ต้องตั้ง `SOURCE_SNAPSHOT` เป็นค่าใหม่ ·
+NCBI เขียนทับ URL ทุกวัน snapshot เก่ากู้คืนจาก NCBI ไม่ได้
+**แก้ล่าสุด** `f945958` 2026-12-10 — ให้ snapshot มีเลขเวอร์ชันที่คนอื่นอ้างอิงได้
+
+### `server/04_fetch_reports.sh`
+**ทำอะไร** โหลด assembly report ทุกไฟล์ในพูลที่กรองแล้ว (~66k ไฟล์ ~1 GB)
+**ทำงานยังไง** `_assembly_reports.py fetch --pool assemblies_filtered_all.csv
+--reports-dir $REPORTS_CACHE --workers ${DL_WORKERS:-8}`
+**Slurm** ไม่ใช่ sbatch (login node, แนะนำ `nohup`, ~1–2 ชม.)
+**ต้องระวัง** ต้องรัน 03 ก่อน · resume ได้ ไฟล์ที่โหลดแล้วถูกข้าม
+**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+
+### `server/05_ingest.sh`
+**ทำอะไร** แปลง report ที่โหลดมาเป็น `replicon_inventory.csv` ตารางเดียว
+**ทำงานยังไง** `srun python _assembly_reports.py inventory --out data/metadata/replicon_inventory.csv`
+**Slurm** cpu / cpu40h / 8 cpu / 32G / 02:00:00
+**ต้องระวัง** ต้องรัน 04 ให้ครบก่อน · เขียนทับ `replicon_inventory.csv` ทุกครั้ง
+**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+
+### `server/06_select.sh`
+**ทำอะไร** เลือก assembly ตามเป้าหมายโดยใช้ inventory แล้วเขียน `assemblies.csv`
+**ทำงานยังไง** `_select_assemblies.py --target-n $TARGET_ASSEMBLIES
+--max-per-species ${MAX_PER_SPECIES:-2} --cap ${FRAG_CAP:-8} --seed ${SELECT_SEED:-42}` ·
+`SIMULATE=1` พิมพ์บันไดอย่างเดียวโดยไม่เขียนไฟล์ (รันด้วย `bash` ไม่ผ่าน srun)
+**Slurm** cpu / cpu40h / 4 cpu / 16G / 00:30:00
+**ต้องระวัง** `TARGET_ASSEMBLIES` default **1000** · **เขียนทับ** `assemblies.csv`
+ที่ 07 และ step02 อ่าน ไม่มีการสำรอง · รัน `SIMULATE=1` ก่อนเสมอ ·
+**ไม่มีตัวกรอง genus ทั้งสองคลาส** (§5.2 ของ PLAN v3 ยังไม่ได้เขียน)
+**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+
+### `server/07_fetch_fasta.sh`
+**ทำอะไร** โหลด FASTA เฉพาะ assembly ที่ 06 เลือก (step02)
+**ทำงานยังไง** นับแถวใน `assemblies.csv` แล้ว `run_pipeline.py --steps 2`
+**Slurm** ไม่ใช่ sbatch (login node เพราะต้องมีเน็ต, แนะนำ `nohup`)
+**ต้องระวัง** ต้องรัน 06 แบบไม่ใช่ SIMULATE ก่อน ไม่งั้นโหลดตาม `assemblies.csv` เก่า ·
+resume ได้
+**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+
+### `server/08_label_qc.sh`
+**ทำอะไร** ตรวจป้าย replicon ด้วยกฎ core-gene (prodigal + hmmsearch กับ GTDB marker)
+แล้วเปลี่ยนป้าย plasmid ที่มี core gene ≥ `CORE_GENE_MIN` เป็น chromid
+**ทำงานยังไง** สามโหมดในสคริปต์เดียว เช็กตามลำดับ `MERGE` → `PREP` → array task ·
+`PREP=1` รัน step03 สร้าง `replicons.csv` · array task ทำ QC หนึ่ง shard ·
+`MERGE=1` สำรอง `replicons.pre_qc.csv` (`cp -n`) แล้ว **เขียนทับ** `replicons.csv`
+ตาม `CHROMID_POLICY` (default `separate`)
+**Slurm** cpu / cpu40h / 1 cpu / 4G / 08:00:00 / **array ไม่มีใน header ต้องส่ง `--array=1-N%P` เอง**
+**ต้องระวัง** ลำดับ 07 → PREP → array → MERGE และต้องรอ array จบครบก่อน MERGE ·
+`N_SHARDS` ต้องเท่ากับขนาด array — default ใน env.sh คือ 8 แต่ header แนะนำ 200
+**สองค่านี้ไม่ตรงกัน** · **รัน PREP ซ้ำหลัง MERGE จะสร้าง `replicons.csv` ใหม่ทับผลที่
+เปลี่ยนป้ายแล้ว** · ต้องมี `gtdb_markers.hmm` ก่อน
+**แก้ล่าสุด** `4152576` 2026-12-13 — ลดจาก 8 cpu/16G เหลือ 1 cpu/4G เพราะวัดแล้วใช้จริง
+เฉลี่ย 1.11 คอร์จาก 8 ที่จอง (ประสิทธิภาพ 13.9%)
+
+### `server/08b_sketch.sh`
+**ทำอะไร** ทำ MinHash sketch ของ replicon ล่วงหน้าแบบขนาน เพื่อให้ step05 ใน 09 ไม่ต้อง sketch เอง
+**ทำงานยังไง** `srun python _sketch_prepass.py --config ... --shard $SLURM_ARRAY_TASK_ID
+--n-shards ${N_SKETCH_SHARDS:-20} --flush-every ${SKETCH_FLUSH_EVERY:-2000}`
+เขียน chunk ลง `data/metadata/sketch_cache_k*_s*/`
+**Slurm** cpu / cpu40h / 1 cpu / 8G / 06:00:00 / array ไม่มีใน header (ตัวอย่าง `--array=1-20%10`)
+**ต้องระวัง** **ไม่ใส่ `--array` จะรันแค่ shard 1 แล้วจบเงียบ ๆ** · `N_SKETCH_SHARDS`
+ต้องเท่าขนาด array · อ่าน `replicons.csv` จึงควรรันหลัง 08 MERGE ไม่งั้นได้ sketch
+ของตารางที่ยังไม่ผ่าน QC (สคริปต์ไม่เช็กให้) · ครบทุก shard ก่อนค่อย `sbatch 09`
+**แก้ล่าสุด** `4152576` 2026-12-13 — ไฟล์ใหม่ แยก sketching ออกมาเพราะ step05 เดิมเขียน
+cache หลังลูปจบทั้งหมด งาน 9 ชม. จึงหายเกลี้ยงเมื่อโดน time limit ตัด
+
+### `server/09_cluster_build.sh`
+**ทำอะไร** สร้างชุดข้อมูล: cluster → split → fragment (step 4–7) แล้วรัน audit gates
+**ทำงานยังไง** `run_pipeline.py --steps 4 5 6 7` แล้ว `_audit_gates.py
+--dataset-dir "$DATASET_V2_DIR" --min-test-plasmid-replicons ${MIN_TEST_PLASMID_REPLICONS:-300}` ·
+`AUDIT_WARN_ONLY=1` เพิ่ม `--warn-only`
+**Slurm** cpu / cpu40h / 4 cpu / 128G / 24:00:00
+**ต้องระวัง** ลำดับ 07 → 08 ครบสามโหมด → 08b ครบ → 09 · ผลลง `$DATASET_V2_DIR`
+ไม่ใช่ `$DATASET_DIR` · ที่ N เล็ก gate `MIN_TEST_PLASMID_REPLICONS` (300) จะไม่ผ่าน
+(เริ่มผ่านที่ N ~3,500–4,000) · **`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก**
+อย่าเอา exit code ไปสรุปว่าผ่าน
+**แก้ล่าสุด** `4152576` 2026-12-13 — ลดคอร์ 16→4 เพราะใช้จริงเฉลี่ย 0.90 คอร์
+เพิ่ม RAM 64G→128G และเวลา 12→24 ชม. เผื่อสเกลเต็ม
+
+### `server/10_shard.sh`
+**ทำอะไร** แบ่ง test split เป็น FASTA หนึ่งไฟล์ต่อหนึ่ง assembly ให้ 4 เครื่องมือสำเร็จรูป
+**ทำงานยังไง** `cd tools-baseline && srun python shard_by_assembly.py` อ่าน
+`tools-baseline/config.yaml` เขียน `shards/*.fasta` และ `manifest.csv`
+**Slurm** cpu / cpu40h / 2 cpu / 8G / 01:00:00
+**ต้องระวัง** **ชี้ v1** ผ่าน config ของ tools-baseline ไม่ใช่ env · ต้องรันก่อน
+11/12/13/16/17 · จำนวนแถวใน manifest คือขนาด array (116 ใน v1) · รันกับชุดใหม่
+โดยไม่เปลี่ยน config **จะลบ shard ของ v1 ทิ้ง**
+**แก้ล่าสุด** `8ed6630` 2026-10-26 — จัดสคริปต์ให้ตรงกับคู่มือเซิร์ฟเวอร์
+
+### `server/11_platon.sh` · `12_mobsuite.sh` · `16_plasme.sh` · `17_plasmidhunter.sh`
+**ทำอะไร** รันเครื่องมือสำเร็จรูปหนึ่งตัวต่อหนึ่ง shard ต่อหนึ่ง array task
+**ทำงานยังไง** โครงเดียวกันทั้งสี่: `shard_for_task` อ่านชื่อ shard จาก `manifest.csv`
+ตาม `SLURM_ARRAY_TASK_ID` → ข้ามถ้ามีผลแล้ว → เขียนลง stage dir → `mv` เข้าที่เมื่อสำเร็จ
+→ `timed_tool` เก็บ `runtime.json` · 11 ใช้ `--characterize` · 12 ค้นแฟลก DB/thread
+จาก `mob_recon --help` · 16 เขียน candidate ว่างให้เมื่อ BLASTn ไม่ตรงอะไรเลย ·
+17 หา DB จากแพ็กเกจที่ติดตั้ง
+**Slurm** cpu / cpu40h / 8 cpu / 16G / array=1-116%5 · เวลา 02:00:00 (11, 12, 17)
+และ 04:00:00 (16)
+**ต้องระวัง** ต้องรัน 10 ก่อน · **array 116 ตัวเคยถูก cpu40h ปฏิเสธ**
+(`QOSMaxSubmitJobPerUserLimit`) ให้ใช้ `15_tools_serial.sh` แทน · **อ่าน test split
+ของ v1 เท่านั้น** · 16 เช็กสำเร็จจากไฟล์ ไม่ใช่ exit code เพราะ PLASMe exit 0 ตอน error
+หลายแบบ และ 16G ใน header น้อยไปสำหรับ DB 12 GB ใช้ค่าของ `submit_all` (32G)
+**แก้ล่าสุด** 11/12 `a016c17` 2026-11-02 · 16 `5c2d8a2` 2026-11-04 — บันทึก shard
+ที่ align ไม่ได้แทนที่จะล้ม · 17 `9fb95d6` 2026-11-02
+
+### `server/13_smoke_tools.sh`
+**ทำอะไร** ด่านตรวจก่อนรันเครื่องมือเต็ม: รันทั้งสี่ตัวบน 20 fragment แล้วยืนยันว่ากฎ
+offline ของ Platon (accuracy) และ PLASMe (balance) ตรงกับที่เครื่องมือรายงานเอง
+**ทำงานยังไง** 6 ขั้น สร้าง `smoke.fasta` → รันสี่เครื่องมือ → เลือก 2 shard ที่มี
+plasmid และใหญ่พอ รัน Platon ทั้งสองโหมด → `verify_platon_modes.py`,
+`verify_plasme_modes.py`, ตรวจ schema ของ PlasmidHunter
+**Slurm** cpu / cpu40h / 8 cpu / 16G / 03:00:00
+**ต้องระวัง** ต้องรัน 10 ก่อน · ต้องผ่านก่อน 14 (`submit_all` ผูก `afterok`) ·
+`rm -rf` โฟลเดอร์ smoke เดิมทุกครั้ง
+**แก้ล่าสุด** `89cdc2d` 2026-11-04 — ตรวจกฎของ Platon บน shard ที่ทั้งสองโหมดรันได้จริง
+
+### `server/14_collect_score.sh`
+**ทำอะไร** รวมผลสี่เครื่องมือเป็นตารางระดับ fragment แล้วให้คะแนนด้วย metric
+ชุดเดียวกับ baseline ที่ retrain
+**ทำงานยังไง** `collect_{platon,mobsuite,plasme,plasmidhunter}.py` → `score_tools.py`
+→ `collect_runtime.py` (ขั้นสุดท้ายล้มได้โดยไม่ fail)
+**Slurm** cpu / cpu40h / 4 cpu / 16G / 01:00:00
+**ต้องระวัง** collector ล้มถ้า shard ไม่ครบ (ตั้งใจ) · **เขียนลง `baseline/results_mixed/`
+ซึ่งเป็นผล v1 ที่ CLAUDE.md สั่งห้ามเขียนทับ** รันกับชุดใหม่ต้องแก้
+`tools-baseline/config.yaml` ก่อน
+**แก้ล่าสุด** `9fb95d6` 2026-11-02 — submit สามเครื่องมือที่ขาด และไม่แตะสองตัวที่เสร็จแล้ว
+
+### `server/15_tools_serial.sh`
+**ทำอะไร** รันทุก shard ของเครื่องมือหนึ่งตัวใน job เดียว แทน array
+**ทำงานยังไง** รับ `platon|mobsuite|plasme|plasmidhunter` แล้ว `xargs -P` เรียก
+11/12/16/17 ทีละ shard ด้วย `SLURM_ARRAY_TASK_ID=<n> bash <script>`
+**Slurm** cpu / cpu40h / 40 cpu / 64G / 1-00:00:00
+**ต้องระวัง** ต้องรัน 10 ก่อน · `#SBATCH` ของสคริปต์ลูกถูกเมิน เวลาจริงคือของ job รวม ·
+mem 64G = แค่ 12.8G ต่อ shard เมื่อขนาน 5 (`submit_all` ให้ 80G) · ส่งซ้ำจะทำเฉพาะ
+shard ที่ขาด
+**แก้ล่าสุด** `9fb95d6` 2026-11-02
+
+### `server/18_zou.sh`
+**ทำอะไร** retrain baseline ของ Zou et al. 2022 (6-mer MLP)
+**ทำงานยังไง** `cd baseline && srun python run_zou_mixed.py ${ZOU_ARGS:-}` เช็กว่ามี
+train/val/test ครบใน `$DATASET_DIR` ก่อน · cache 6-mer ที่ `baseline/cache_mixed/`
+**Slurm** cpu / cpu40h / 16 cpu / 64G / 08:00:00
+**ต้องระวัง** **ไม่ส่ง `--config`** และ `DATASET_DIR` ล็อก v1 ผ่าน env ไม่ได้ ผลจึงเป็น
+ของ v1 เสมอ ถึงแม้ `run_zou_mixed.py` จะรับ `--config` ได้ก็ต้องส่งผ่าน `ZOU_ARGS` เอง ·
+เขียนผลลง `baseline/results_mixed/`
+**แก้ล่าสุด** `9aaba4a` 2026-11-02 — เลิกพึ่ง unzip และบอกว่า PROJECT ตั้งที่ไหนจริง
+
+### `server/20_esm_embed.sh`
+**ทำอะไร** สร้าง ESM-2 embedding ของทุก ORF ของทุก fragment ทีละ shard
+**ทำงานยังไง** `CONFIG="${ESM_CONFIG:-config_server.yaml}"` → เช็ก GPU ด้วย `nvidia-smi`
+และ `torch.cuda` → `_shard_plan.py --pending-only` หา shard ที่ยังไม่มี cache →
+`srun extract_features.py` ต่อ shard (อ่านรายการผ่าน fd 3 และ `</dev/null` เพราะ
+srun กิน stdin)
+**Slurm** gpu / gpu40g / gpu:7g.40gb:1 / 16 cpu / 60G / 08:00:00
+**ต้องระวัง** **default ชี้ v1** ทำ v2/v3 ต้อง `ESM_CONFIG=...` และสี่ path ใน config นั้น
+ต้องขยับพร้อมกัน ลืมแล้วใช้ cache v1 **เงียบ ๆ** · เกิน 8 ชม. ให้ submit ใหม่
+คำสั่งเดิม มันข้าม shard ที่มี cache · บรรทัดสรุปท้ายไฟล์ `du -sh .../cache_server`
+ฮาร์ดโค้ด v1
+**แก้ล่าสุด** `61f7c75` 2026-12-10 — ขอ gpu40g แค่แปดชั่วโมง ซึ่งเป็นเพดานของมัน
+
+### `server/21_esm_merge.sh`
+**ทำอะไร** รวม embedding รายชาร์ดเป็นหนึ่ง cache ต่อ split
+**ทำงานยังไง** `srun python merge_shards.py --config "$CONFIG" ${KEEP:+--keep-shards}`
+**Slurm** cpu / cpu40h / 4 cpu / 32G / 02:00:00
+**ต้องระวัง** ต้องให้ 20 ครบทุก shard ก่อน · default ชี้ v1 เหมือน 20 ต้องส่ง
+`ESM_CONFIG` ตัวเดียวกัน · บรรทัดท้าย `ls -la cache_server/` ฮาร์ดโค้ด v1 และอาจทำให้
+สคริปต์ exit ≠ 0 หลัง merge สำเร็จแล้ว ซึ่งจะทำให้ `afterok` ของ 22 ไม่ทำงาน
+**แก้ล่าสุด** `8ed6630` 2026-10-26
+
+### `server/22_esm_train.sh`
+**ทำอะไร** เทรน ESM-2 + attention pooling (4 variant × 2 regime × 5 seed) แล้วสรุปเทียบ baseline
+**ทำงานยังไง** `verify_components.py` → `_regression_check.py` (ข้ามด้วย `SKIP_REGRESSION=1`)
+→ `train_eval.py --device cuda` → `summarize.py` → `capture_environment.py`
+**Slurm** gpu / gpu40g / gpu:7g.40gb:1 / 16 cpu / 60G / 08:00:00
+**ต้องระวัง** ต้องให้ 21 เสร็จก่อน · default ชี้ v1 ต้องตั้ง `ESM_CONFIG` ให้ตรงกับ 20/21 ·
+resume ได้ที่ระดับคู่ variant/regime (`results_dir/partial`) · `summarize.py` อ่าน
+`baseline_dir` ของ config จึงต้องมีผล baseline ที่ path นั้นก่อน
+**แก้ล่าสุด** `8dbe4fe` 2026-12-12 — จับคู่ genus ข้ามคลาส และเลิกให้สามสคริปต์อธิบาย build ของ v1
+
+### `server/23_plasme_pc.sh`
+**ทำอะไร** สร้างคลังโปรตีน-คลัสเตอร์ที่ transformer ของ PLASMe อ่าน จาก plasmid ใน
+train split ของเราเท่านั้น (กันการรั่วจาก PLSDB)
+**ทำงานยังไง** 3 ขั้น แต่ละขั้นข้ามถ้ามีผลแล้ว: `make_ref_proteins.py` →
+prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
+**Slurm** cpu / cpu40h / **account=naruemon (ฮาร์ดโค้ด)** / 16 cpu / 64G / 08:00:00
+**ต้องระวัง** `#!/bin/bash` ไม่ใช่ `-l` และต้องมี `PROJECT` ใน environment ก่อน submit ·
+ไม่เรียก `cuaim_modules` · **ต้องลง `mcl`/`mcxload` ใน `$ENV_PLASME` เอง** ·
+อ่าน `replicons_split_v2.csv` ตรง ๆ ถ้า v3 ใช้ชื่ออื่นต้องแก้โค้ด · ข้ามขั้น 1 ถ้ามี
+`ref_*.fna` อยู่แล้วแม้ train split จะเปลี่ยน ต้องลบ `pc/` เอง
+**แก้ล่าสุด** `cc201ce` 2026-12-12 — สร้าง protein cluster จาก train split ของเราเอง ไม่ใช่จาก PLSDB
+
+### `server/30_report.sh`
+**ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
+**ทำงานยังไง** `analysis/dataset_stats.py` → `analysis/gc_signal.py` (ข้ามได้) →
+`analysis/dump_tables.py | tee server/logs/report_<วันที่>.md` · env `ESM_RESULTS`
+`ESM_CACHE` `BASE_RESULTS`
+**Slurm** cpu / cpu40h / 4 cpu / 16G / 02:00:00
+**ต้องระวัง** **ทั้งสาม env var default เป็น v1** ตั้งใหม่ได้ แต่ **`dataset_stats.py`
+ส่งผ่าน env ไม่ได้** ส่วน dataset ของรายงานจึงเป็น v1 เสมอจนกว่าจะแก้สคริปต์
+**แก้ล่าสุด** `aba11ed` 2026-11-02 — อธิบายชุดข้อมูลที่เครื่องมือถูกให้คะแนนบนนั้น
+
+### `server/submit_all.sh`
+**ทำอะไร** submit ทั้ง pipeline ของ v1 พร้อม dependency
+**ทำงานยังไง** source env.sh แล้ว `sbatch` ด้วยค่า resource จาก env.sh **ทับ `#SBATCH`
+ใน header ของแต่ละตัว** · รับ `all`/`tools`/`esm` · env `TOOLS` `TOOLS_MODE=serial`
+`RUN_ZOU=1` `DRY_RUN=1`
+**Slurm** ไม่ใช่ sbatch
+**ต้องระวัง** **รันทั้งสาย v1 ไม่มีโหมด v2 ใช้กับ v2/v3 ไม่ได้** · เปิด `esm` ต้อง
+export `ESM_CONFIG` ในเชลล์ก่อน · ถ้ายังไม่มี `manifest.csv` ขนาด array ใช้ 116 ·
+ไม่ครอบคลุม 00–09, 23
+**แก้ล่าสุด** `9fb95d6` 2026-11-02
+
+### `server/probe_server.sh` · `server/_fetch_gtdb_markers.sh` · `server/_smoke_core_gene.sh`
+**ทำอะไร** `probe_server.sh` สำรวจคลัสเตอร์แบบอ่านอย่างเดียว (QoS, partition, glibc,
+โควตา, ไดรเวอร์) · `_fetch_gtdb_markers.sh` สร้าง `gtdb_markers.hmm` (168 โมเดล
+bac120 ∪ ar53 ของ GTDB r214) ที่ 08 ใช้ · `_smoke_core_gene.sh` ทดสอบกฎ core-gene
+กับ 3 accession ที่รู้คำตอบแล้ว
+**Slurm** ทั้งสามไม่ใช่ sbatch (login node; `_smoke_core_gene.sh` เรียก `srun` ภายใน)
+**ต้องระวัง** `_fetch_gtdb_markers.sh` ต้องรันก่อน 08 · ข้ามถ้ามีไฟล์แล้ว ลบก่อนถ้าจะ
+สร้างใหม่ · `_smoke_core_gene.sh` ต้องรัน 03 ก่อน และ**อ่านผลเอง** สคริปต์ไม่ตัดสินให้ ·
+เคสทดสอบทั้งสามเป็น chromosome ทั้งหมด จึงทดสอบเส้นทาง plasmid→chromid ไม่ได้
+**แก้ล่าสุด** `6a4fe03` 2026-10-26 · `19f3839` 2026-12-08 — แปลง marker ผ่าน hmmconvert
+ก่อนต่อกัน · `c2eaf29` 2026-12-10 — activate env ก่อน python ตัวแรกของ smoke test
+
+---
+
+# `server/_*.py` — ตัวช่วยของสคริปต์ Slurm
+
+### `server/_assembly_reports.py`
+**ทำอะไร** โหลด `*_assembly_report.txt` ของทุก assembly ในพูล แล้วแปลงเป็น
+`replicon_inventory.csv` ก่อนจะโหลดจีโนมจริงสักตัว
+**ใครเรียก** `04_fetch_reports.sh` (`fetch`) · `05_ingest.sh` (`inventory`) ·
+`_smoke_urls.py` import `https_url`/`parse_report` ไปใช้ต่อ
+**ทำงานยังไง** `cmd_fetch` โหลดขนานด้วย ThreadPool (`--workers 8 --retries 3`) ·
+`parse_report` เก็บเฉพาะ `Sequence-Role == assembled-molecule` แล้วแมป `plasmid`→plasmid,
+`chromosome`/`linkage group`→chromosome, ที่เหลือ→`unknown`
+**ต้องระวัง** `fetch` ข้ามไฟล์ที่มีแล้วและขนาดไม่เป็น 0 — report ที่ NCBI แก้ภายหลัง
+จะไม่ถูกโหลดใหม่ · ต้องรันบน login node (compute node อาจไม่มีเน็ต) · `inventory`
+ข้าม assembly ที่ไม่มี report โดยแค่นับเป็น `missing` ไม่ล้ม
+**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+
+### `server/_audit_gates.py`
+**ทำอะไร** ตรวจชุดข้อมูลที่สร้างเสร็จด้วย gate 9 ข้อ แต่ละข้อมาจากข้อบกพร่องที่วัดได้
+ของชุด 500 assembly แล้วคืน exit code เท่าจำนวน gate ที่ไม่ผ่าน
+**ใครเรียก** `09_cluster_build.sh`
+**ทำงานยังไง** `load` อ่าน train/val/test.csv แล้วต่อกัน · `build_gates` คืน
+`(ชื่อ, ผ่านไหม, ค่าที่วัดได้, ค่าที่ต้องการ)` · gate หลัก: assembly/replicon/cluster/
+sha256 ไม่ข้าม split · genus TVD(train,test) < `--max-genus-tvd` (0.15) · ทิศ Cohen's d
+ของ GC ตรงกับ train · test มี plasmid replicon ≥ `--min-test-plasmid-replicons` (300) ·
+replicon เดียวไม่เกิน 5% ของ positive ใน test · positive ที่มี host chromosome ใน
+split เดียวกัน ≥ 0.90 · positive rate ≥ 0.10
+**ต้องระวัง** **`--replicons` ไม่มีผลกับ gate ข้อไหนเลย** — `reps` ถูกส่งเข้า
+`build_gates` แล้วไม่ถูกใช้ในฟังก์ชัน · default `--dataset-dir` ชี้ v1 (09 ส่งให้ชัดเจนแล้ว) ·
+gate ถูกข้ามเงียบ ๆ ถ้า CSV ขาดคอลัมน์ จำนวน gate ที่รายงานจึงไม่คงที่ ·
+**`--warn-only` บังคับ exit 0 ตลอด** อย่าเอา exit code ไปสรุปว่าผ่าน
+**แก้ล่าสุด** `6a3d36a` 2026-12-09 — ตัดสินทิศ GC เทียบกับ train และหยุดให้ 09 อ้างว่า
+ผ่านทั้งที่ยังไม่ได้ตรวจ
+
+### `server/_core_gene_qc.py`
+**ทำอะไร** นับ single-copy core gene (HMM ของ GTDB) ต่อ replicon ด้วย Prodigal +
+hmmsearch แล้วทำเครื่องหมาย plasmid ที่มี core gene ≥ `--min-core-genes` ว่าเป็น chromid
+**ใครเรียก** `08_label_qc.sh` (โหมด shard และ `--merge`) · `_smoke_core_gene.sh`
+**ทำงานยังไง** `cmd_shard` แบ่ง assembly ด้วย `i % n_shards == shard-1` →
+Prodigal `-p meta` → `hmmsearch --cut_ga` → เขียน `<work>/<acc>.tbl` (ข้ามถ้ามีแล้ว
+และไม่ว่าง, ลบ `.faa` หลังเสร็จ) · `cmd_merge` อ่านทุก `.tbl` นับ marker ที่ต่างกัน
+ต่อ contig แล้วใส่คอลัมน์ `label_qc`
+**ต้องระวัง** ตัว `.py` **เขียนแค่คอลัมน์ `label_qc` ลง `replicons_label_qc.csv`
+ไม่แตะ `replicon_type`** การเปลี่ยนจริงเกิดใน `08_label_qc.sh` โหมด MERGE ·
+เปลี่ยนได้ทางเดียว plasmid→chromid ไม่มีทางย้อน · รัน MERGE ซ้ำจะพิมพ์ "เปลี่ยนป้าย 0"
+ทั้งที่ผลยังอยู่ครบ เพราะ `replicon_type` ไม่ใช่ `plasmid` แล้ว · `--work` ใช้ร่วมกัน
+ทุกเวอร์ชัน resume ดูแค่ว่ามี `.tbl` ไม่ตรวจว่า FASTA เปลี่ยน และ `--merge` อ่านทุก
+`.tbl` ในโฟลเดอร์ รวมของ assembly ที่ไม่อยู่ในรอบปัจจุบัน · เคสทดสอบ `KNOWN` ทั้งสาม
+เป็น chromosome จึงไม่ได้ทดสอบเส้นทาง plasmid→chromid
+**แก้ล่าสุด** `57e0223` 2026-12-10 — บันทึกว่าเคสที่รู้คำตอบสามเคสให้ผลอะไรจริง
+
+### `server/_select_assemblies.py`
+**ทำอะไร** เลือก assembly ที่จะใช้สร้างชุดข้อมูล หรือด้วย `--simulate` พิมพ์บันได
+ของขนาดเป้าหมายต่าง ๆ โดยไม่เขียนไฟล์
+**ใครเรียก** `06_select.sh`
+**ทำงานยังไง** `load_pool` อ่าน `assemblies_filtered_all.csv` · `attach_counts` merge
+กับ `replicon_inventory.csv` (inner join) ไม่มีก็ประมาณจาก `replicon_count` ×
+`FALLBACK_CALIBRATION` 0.715 · `select` shuffle ด้วย seed → `head(max_per_species)`
+ต่อ `species_taxid` → `head(max_per_genus)` ต่อ genus → `head(n)` ·
+`describe` ทำนาย plasmid/chromosome, positive rate, CI, จำนวน fragment
+**ต้องระวัง** `--max-per-genus 0` = auto `max(30, n//25)` **โตตาม n** ·
+การคลาย cap ให้ผลเป็น superset เพราะ shuffle คงที่และ `head(k)` ต่อกลุ่มเป็น monotone
+แต่จะเป็น superset แท้ก็ต่อเมื่อตรึง `--max-per-genus` ไว้ · `attach_counts` ใช้
+inner join assembly ที่ไม่มี report **หลุดจากพูลเงียบ ๆ** · `n_chromosome =
+n_replicon - n_plasmid` ทำให้ molecule แบบ `unknown` ถูกนับเป็น chromosome ·
+**ไม่มีตัวกรอง genus ทั้งสองคลาส** (§5.2 ของ PLAN v3) · `PLASMID_FRAGS_AT_CAP8 = 4.48`
+วัดจากชุด 500 เดิม คำทำนาย fragment จึงเป็นค่าประมาณจากชุดนั้น · เขียนทับ
+`assemblies.csv` โดยไม่สำรอง
+**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+
+### `server/_sketch_prepass.py`
+**ทำอะไร** คำนวณ MinHash sketch ของทุก replicon ที่ step05 จะ cluster ล่วงหน้า
+เป็น shard ขนานกัน เขียนเป็น chunk `.npz` ทันทีที่เต็ม
+**ใครเรียก** `08b_sketch.sh` · ฝั่งผู้ใช้ผลคือ `step05_cluster.py` ที่อ่าน chunk ต่อ
+**ทำงานยังไง** เลือก replicon แบบเดียวกับ step05 (chromosome/plasmid และ
+`length >= min_fragment_length`) · รวม id ที่มี sketch แล้วจากไฟล์เก่าและโฟลเดอร์ chunk ·
+**แบ่ง shard ตามไฟล์ FASTA** ไม่ใช่ตาม replicon · เรียก `sketch()` ของ step05 ตัวเดียวกัน ·
+`flush` เขียนแบบ atomic (`.tmp` แล้ว `os.replace`) — ต้องส่ง file handle ไม่ใช่ path
+ไม่งั้น `np.savez_compressed` เติม `.npz` ให้เอง
+**ต้องระวัง** เงื่อนไขเลือก replicon **เขียนซ้ำสองที่** (ที่นี่กับ step05) แก้ที่เดียว
+step05 จะไป sketch เองเงียบ ๆ · อ่าน `replicons.csv` จึงควรรันหลัง 08 MERGE ·
+resume ได้ระดับ chunk ถูกฆ่ากลางทางเสีย replicon ที่ค้างใน buffer ไม่เกิน `flush_every`-1 ·
+รัน shard เดียวกันพร้อมกันสองงานจะเขียนชื่อไฟล์ชนกัน · หา `sequence_id` ใน FASTA ไม่เจอ
+จะ exit 1 หลังเขียน chunk ที่ได้ไปแล้ว
+**แก้ล่าสุด** `4152576` 2026-12-13 — ไฟล์ใหม่ ทดสอบแล้ว sketch ตรงบิตต่อบิตกับที่
+step05 คำนวณเอง 6/6
+
+### `server/_dataset_facts.py`
+**ทำอะไร** พิมพ์จำนวน fragment/assembly/replicon/plasmid ของแต่ละ split แล้ว exit 1
+ถ้าไม่ตรงกับตัวเลขที่ฮาร์ดโค้ดไว้
+**ใครเรียก** `02_verify_data.sh`
+**ทำงานยังไง** ตาราง `EXPECTED_BY_DATASET` คีย์ด้วยชื่อโฟลเดอร์ รู้จัก `dataset_mixed`
+และ `dataset_v2` (train 25,196 / val 5,931 / test 5,607)
+**ต้องระวัง** **`env.sh` ทำ `export DATASET_DIR=...dataset_mixed` โดยไม่มีเงื่อนไข**
+ตั้งจากข้างนอกไม่ได้ จะตรวจ v2 ต้องรัน `python3 -I server/_dataset_facts.py` ตรง ๆ ·
+ชื่อโฟลเดอร์ที่ไม่อยู่ในตารางจะ **exit 0 โดยไม่ assert อะไร** อย่านับว่าผ่าน
+**แก้ล่าสุด** `8dbe4fe` 2026-12-12
+
+### `server/_shard_plan.py`
+**ทำอะไร** พิมพ์แผนงาน embedding เป็นบรรทัด `split shard n_shards cached|pending`
+**ใครเรียก** `20_esm_embed.sh`
+**ทำงานยังไง** โหลด config ด้วย `esm2.data.load_config` วนตาม `esm.shards` ต่อ split
+แล้วถาม `data.is_cached`
+**ต้องระวัง** default `--config` ชี้ v1 (ตั้งใจ) · **`load_config` สร้างโฟลเดอร์
+`cache_dir` และ `results_dir` ให้ทันที** แค่ดูแผนก็สร้างโฟลเดอร์ขึ้นมา · ชื่อไฟล์ cache
+อิงแค่ชื่อ split ไม่มี identity ของ dataset ชี้ `dataset_dir` ไป v2 แต่ปล่อย `cache_dir`
+เป็น v1 จะรายงาน "cached" ผิด
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19
+
+### `server/_regression_check.py`
+**ทำอะไร** รัน config ของแล็ปท็อปซ้ำด้วย `train_eval.py` แล้วเทียบ MCC ต่อ variant
+กับ `results_mixed/esm2_variants.csv` เพื่อยืนยันว่า refactor ไม่เปลี่ยนตัวเลข
+**ใครเรียก** `22_esm_train.sh` (ข้ามด้วย `SKIP_REGRESSION=1`)
+**ทำงานยังไง** เขียน `config_regression.yaml` โดยแทน `results_dir: "results_mixed"`
+เป็น `"results_regression"` แล้วรัน `train_eval.py --device cpu` · tolerance ต่อ variant
+= max(`--tolerance` 0.02, ช่วง min-max ของ MCC ข้าม seed)
+**ต้องระวัง** **ผูกกับ v1 โดยตั้งใจ และไม่อ่าน `ESM_CONFIG`** แม้ 22 จะตั้งไว้ —
+เป็นการเช็กโค้ด ไม่ใช่เช็กผลบน v2 · **สร้างไฟล์ `config_regression.yaml` ในโปรเจกต์
+ทุกครั้ง** · การ replace เป็น string ตรงตัว ถ้า `config.yaml` เปลี่ยนรูปบรรทัดนั้น
+การแทนจะไม่เกิดแล้ว `train_eval.py` **จะเขียนทับ `results_mixed`** ซึ่งห้ามทับ
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19
+
+### `server/_timed_run.py` · `_cache_esm_weights.py` · `_check_ml_env.py` · `_smoke_urls.py`
+**ทำอะไร** `_timed_run.py` ครอบคำสั่งแล้วเขียน wall/CPU/RSS/exit code ลง JSON ·
+`_cache_esm_weights.py` โหลด checkpoint ESM-2 สองตัวลง `$HF_HOME` ·
+`_check_ml_env.py` พิมพ์เวอร์ชัน torch/CUDA/numpy/pandas/sklearn/transformers ·
+`_smoke_urls.py` หา URL ของ accession ที่ระบุ และสร้าง `replicons.csv` จิ๋วให้ smoke test
+**ใครเรียก** ตามลำดับ: `lib.sh` (`timed_tool`) → 11/12/16/17 · `00_setup_envs.sh` ·
+`00_setup_envs.sh` · `_smoke_core_gene.sh`
+**ต้องระวัง** `_timed_run.py` ใช้ `ru_maxrss` ของ child ทุกตัวที่ reap ถูกต้องเมื่อมี
+child ตัวเดียว หน่วย KiB · JSON ไม่ใช่ตัวตัดสินว่าสำเร็จ ตัวเรียกต้องเช็กไฟล์ผลเอง ·
+`_check_ml_env.py` **ไม่มี assert** setup จึงไม่ล้มต่อให้ torch ผิดเวอร์ชัน ·
+`_smoke_urls.py` สร้าง `replicons.csv` แค่ 6 คอลัมน์ **ห้ามเอาไปใช้เป็นของ pipeline**
+**แก้ล่าสุด** `a016c17` 2026-11-02 · `fa4fbbc` 2026-10-19 · `fa4fbbc` 2026-10-19 ·
+`5ed1f85` 2026-12-09 — สร้าง URL จากหัวคอลัมน์ ไม่ใช่ column 20
+
+---
+
+# `esm2-attention/` — โมเดลหลัก
+
+## config
+
+ทุก path ใน config resolve เทียบ**โฟลเดอร์ของไฟล์ config เอง** ไม่ใช่ cwd และ
+`load_config` **สร้าง `cache_dir` กับ `results_dir` ให้ทันที** path ที่พิมพ์ผิดจึง
+สร้างโฟลเดอร์ว่างโดยไม่มี error
+
+| | `config.yaml` | `config_server.yaml` | `config_v2_server.yaml` |
+|---|---|---|---|
+| ที่ไหน | แล็ปท็อป | CU-AIM | CU-AIM |
+| `dataset_dir` | `dataset_mixed` | `dataset_mixed` | `dataset_v2` |
+| `baseline_dir` | `../baseline/results` | `../baseline/results_mixed` | `../baseline/results_v2` |
+| `cache_dir` | `cache_mixed` | `cache_server` | `cache_v2` |
+| `results_dir` | `results_mixed` | `results_server` | `results_v2` |
+| compute | CPU, `max_orfs: 10`, `subsample`, 2 seed, 15 epoch | GPU bf16, `max_orfs: null` + hard cap 512, 5 seed, 60 epoch | เหมือน server |
+
+`config_server.yaml` ชี้ v1 **โดยตั้งใจ** เพราะ `results_server/` ถูกสร้างด้วยไฟล์นั้น
+ส่วน `config_v2_server.yaml` ต่างจากมันแค่สี่ path เท่านั้น สิ่งที่ยังเป็นของ v1 ในไฟล์ v2:
+คอมเมนต์ตัวเลข 112,929 / 8.79 M ORF / 2.8% · บรรทัด "Run with" ยังเขียน
+`--config config_server.yaml` · `shards: 12/3/3` ตั้งไว้สำหรับ v1 ซึ่ง v2 มี fragment
+น้อยกว่ามาก · `baseline_dir: ../baseline/results_v2` **ยังไม่มีอยู่จริง**
+
+### `esm2-attention/esm2/data.py`
+**ทำอะไร** โหลด config/ตาราง split, subsample แบบ stratified พร้อมน้ำหนัก, จัดการ
+embedding cache (legacy `.npz` และ memmap `.npy`+`.meta.npz`)
+**ทำงานยังไง** `load_config` resolve สี่ path · `stratified_subsample` ให้น้ำหนัก N/n
+ต่อแถว · `embedding_paths` ตั้งชื่อ `emb_{split}[.shardNNNN].data.npy|meta.npz` ·
+`EmbeddingSet` อ่านได้ทั้งสองฟอร์แมตและ memmap ตัว matrix
+**ต้องระวัง** **ชื่อ cache สร้างจาก split + shard เท่านั้น ไม่มี dataset identity**
+และ `is_cached` เช็กแค่ว่าไฟล์มีอยู่ · tag ของ shard ไม่มีจำนวน shard รวม
+เปลี่ยน `--n-shards` โดยไม่ลบ cache จะปนกัน · `load_table` ต้องมีคอลัมน์ครบแปดตัว
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19
+
+### `esm2-attention/esm2/composition.py`
+**ทำอะไร** feature ระดับทั้ง fragment: block `gc` (4 มิติ) และ `ori` (8 มิติ, proxy ของ origin)
+**ทำงานยังไง** `gc_features` GC รวม, std ราย chunk (20 chunk), min/max GC หน้าต่าง
+200 bp · `ori_features` cumulative GC skew, GC/AT skew, หน้าต่าง AT สูงสุด,
+ความหนาแน่น DnaA box (TTATCCACA สองสาย mismatch ≤1), สัดส่วน 12-mer ซ้ำ
+**ต้องระวัง** **ไม่ได้หา origin จริง** แค่วัดองค์ประกอบ · `baseline/run_composition.py`
+import ไฟล์นี้ตรง ๆ **แก้ที่นี่เปลี่ยนทั้ง ESM variant และ composition baseline** ·
+`ori_features` สร้าง array (n-8)×9 ต่อ fragment ใหญ่ขึ้นตามความยาว (ถึง 100 kb)
+**แก้ล่าสุด** `88e207e` 2026-10-14
+
+### `esm2-attention/esm2/{embed,model,orfs,metrics}.py`
+**ทำอะไร** `embed.py` ฝังเปปไทด์ด้วย ESM-2 แล้ว mean-pool เป็นหนึ่งเวกเตอร์ต่อ ORF ·
+`model.py` attention pooling เหนือ ORF embedding แล้วเข้า MLP หัวเดียว ·
+`orfs.py` แปลหกเฟรมแล้วตัดที่ stop codon เก็บเปปไทด์ที่ยาวที่สุด ·
+`metrics.py` เมตริกถ่วงน้ำหนัก (plasmid = positive) ที่ re-weight กลับเป็นสัดส่วนจริง
+**ต้องระวัง** `embed.py` tokenizer **ตัดที่ `max_length`=1024** ORF ที่ยาวกว่าถูกตัด
+และ `amp` มีผลเฉพาะบน CUDA · `model.py` ถ้า `aux_dim>0` ต้องส่ง `aux` เสมอ
+fragment ที่ไม่มี ORF เข้ามาเป็นเวกเตอร์ศูนย์ตัวเดียว · `orfs.py` เป็นช่วงระหว่าง
+stop **ไม่ใช่ ORF ที่มี start codon** · `metrics.py` `BUCKET_ORDER` **ฮาร์ดโค้ด
+6 bucket ของ v1** (bucket อื่นถูกต่อท้าย ไม่ตก) และ `replicon_metrics` ไม่ถ่วงน้ำหนัก
+ถูกเมื่อไม่ได้ subsample · `roc_auc_score` error ถ้าชุดมีคลาสเดียว
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19 (embed/model/orfs) · `88e207e` 2026-10-14 (metrics)
+
+### `esm2-attention/extract_features.py`
+**ทำอะไร** ขั้นที่หนึ่ง: เรียก ORF, คำนวณ composition feature, ฝัง ESM-2 ทีละ shard แล้วเขียน cache
+**ทำงานยังไง** `build_shard` ข้ามถ้า `is_cached` → subsample → ส่ง fragment ให้
+worker pool ผ่าน `imap` เพื่อรักษาลำดับและตรวจลำดับ id → `embed_peptides` →
+fragment ไร้ ORF ได้แถวศูนย์หนึ่งแถว → `save_embeddings_mmap`
+**ต้องระวัง** default `--config` คือ `config.yaml` (v1 แล็ปท็อป) · ไม่ตรวจว่า cache เก่า
+มาจาก dataset ไหน · อ่าน `{split}.fasta` ตามลำดับแถวใน CSV **FASTA กับ CSV ต้อง
+เรียงตรงกัน** · เขียน `subsample_{split}.csv` เฉพาะ shard 0
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19
+
+### `esm2-attention/merge_shards.py`
+**ทำอะไร** รวม cache รายชาร์ดเป็น cache เดียวต่อ split
+**ทำงานยังไง** เช็กว่า shard ครบ → ตรวจ hidden/dtype ตรงกัน → เขียน matrix ผ่าน
+`open_memmap` → ยืนยันว่า `row_in_split` เพิ่มเข้มงวด → เปิดอ่านซ้ำเพื่อตรวจ →
+**ลบไฟล์ shard ทั้งหมด** ยกเว้นใส่ `--keep-shards`
+**ต้องระวัง** **ลบ shard เป็นค่าเริ่มต้น** · ถ้ามี merged cache อยู่แล้วจะ skip
+ไม่ว่ามาจาก dataset ไหน · ข้าม split ที่ `n_shards==1` · default `--config` คือ v1
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19
+
+### `esm2-attention/train_eval.py`
+**ทำอะไร** ขั้นที่สอง: เทรน feature ladder (4 variant × regime) บน cache ที่ฝังแล้ว
+แล้วประเมินแบบถ่วงน้ำหนัก, ราย length bucket, ราย replicon
+**ทำงานยังไง** standardize aux ด้วยสถิติ train · pad + bucket ตามจำนวน ORF ·
+`regime_rows` สำหรับ resample 1:1 · `pos_weight = n_neg/n_pos` จากข้อมูลจริง ·
+AdamW + early stop บน val AUPRC ถ่วงน้ำหนัก · ทีละ seed (`random_seed+100*i`)
+เก็บ checkpoint `final`/`best` และ ensemble · resume ผ่าน `results/partial/*.json`
+**ต้องระวัง** default `--config` คือ v1 · fingerprint รวม `dataset_dir` และ `cache_dir`
+กัน resume ข้าม dataset ได้ **แต่กันเฉพาะ partial result ไม่ใช่ cache ที่เปิด** ·
+ถ้า val ไม่มีสองคลาส AUPRC เป็น NaN แล้ว `best_state` เป็น `None` ทำให้
+`load_state_dict` ล้ม · เส้นทาง `batch_size==1` โหลดทุก fragment เข้าหน่วยความจำ
+**แก้ล่าสุด** `35d432d` 2026-12-10 — ให้ job เทรนรอดจากกำแพงเวลาที่ยังไงก็ต้องเจอ
+
+### `esm2-attention/{summarize,verify_components,capture_environment}.py`
+**ทำอะไร** `summarize.py` ขั้นที่สาม ทำตาราง markdown เทียบ ESM ladder กับ baseline
+บน fragment ชุดเดียวกัน · `verify_components.py` ตรวจ 6 ข้อว่า re-implement ตรงกับ
+prototype ก่อนเทรน · `capture_environment.py` บันทึก environment ลง `results_dir/environment.json`
+**ต้องระวัง** `summarize.py` default config ชี้ `../baseline/results` (ชุด 5 kb)
+และ **ข้ามเงียบ ๆ ถ้าไม่เจอไฟล์** — ผลของ `run_zou_mixed.py` ใช้ชื่อคนละแบบ
+แถว Zou จึงไม่ปรากฏในตาราง · `capture_environment.py` อ่าน `sys.argv[1]` หรือ
+`ESM_CONFIG` หรือ `config.yaml` · ข้อมูลฮาร์ดแวร์/OS ใช้ PowerShell เท่านั้น
+**บน Linux คืนค่าว่าง** · SHA256 ของทั้ง `dataset_dir` ใช้เวลานานกับ FASTA ขนาด GB
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19 · `fa4fbbc` 2026-10-19 · `8dbe4fe` 2026-12-12
+
+---
+
+# `baseline/` — baseline ที่ implement เองและเทรนบน split ของเรา
+
+`baseline/config.yaml` เป็น config เดียวและชี้ v1 ทั้งหมด (`dataset_mixed`,
+`cache_mixed`, `results_mixed`) **ไม่มี `config_v2.yaml`** และ **8 จาก 9 สคริปต์
+ไม่รับ `--config`** มีแค่ `run_zou_mixed.py` ตัวเดียว
+
+### `baseline/baselines/{data,features,models,train,metrics}.py`
+**ทำอะไร** `data.py` อ่าน config/ตาราง, stream FASTA, memmap ของ base code, minibatch ·
+`features.py` k-mer, TF-IDF (PlasFlow), standardise (Zou) · `models.py` `PlasFlowDNN`
+และ `ZouMLP` (256-256-128-128-32-10-1) · `train.py` ตัวช่วย seed/thread/predict ·
+`metrics.py` เมตริก**ไม่ถ่วงน้ำหนัก** ใช้ร่วมกับ `tools-baseline/`
+**ต้องระวัง** `encode_split` ต้องการทุก fragment ยาวเท่ากัน **ใช้กับ mixed-length ไม่ได้** ·
+`count_kmers` คืน uint16 **มีโอกาสล้น** ถ้า fragment ยาวมากกับ k เล็ก (ใช้กับ 5 kb เท่านั้น)
+ส่วน `count_kmers_one` ไม่ล้น · `build_features` ข้ามถ้า meta json ตรง **โดยไม่ตรวจ dataset** ·
+`metrics.BUCKET_ORDER` ฮาร์ดโค้ด 6 bucket ของ v1 และ `tools-baseline/toolbase/cfg.py`
+import ไฟล์นี้ตรง ๆ
+**แก้ล่าสุด** `88e207e` 2026-10-14 · `e7d5e31` 2026-11-02 · `85acb60` 2026-09-24 ·
+`85acb60` 2026-09-24 · `ffa2382` 2026-11-04
+
+### `baseline/{prepare_features,run_plasflow,run_zou,run_plasclass}.py`
+**ทำอะไร** เส้นทาง 5 kb: `prepare_features.py` encode FASTA และสร้างเมทริกซ์ k-mer ·
+`run_plasflow.py` retrain PlasFlow (DNN k=5,6,7 บน TF-IDF แล้วเฉลี่ย) ·
+`run_zou.py` retrain Zou (MLP 7 ชั้นบน 6-mer ที่ standardise แล้ว, ensemble 3) ·
+`run_plasclass.py` retrain PlasClass (logistic regression บน k=3..7, 10,952 มิติ)
+**ต้องระวัง** **ทั้งสี่ฮาร์ดโค้ด `config.yaml` ไม่รับ `--config`** · `config.yaml`
+ปัจจุบันตั้ง `fragment_length: null` และชี้ชุด mixed-length `encode_split` จึงจะ raise —
+**เส้นทางนี้ใช้ได้เฉพาะชุด 5 kb** · สามตัวหลังต้องมีผลของ `prepare_features.py` ก่อน ·
+`run_plasclass.py` มีแค่ regime balanced
+**แก้ล่าสุด** ทั้งสี่ `85acb60` 2026-09-24 — commit แรก
+
+### `baseline/run_zou_mixed.py`
+**ทำอะไร** retrain Zou บนชุด mixed-length ในหน่วยความจำ สองตัวแปร (`zou` ใช้ count ดิบ,
+`zou_lengthnorm` ใช้ความถี่) × สอง regime
+**ทำงานยังไง** `build_counts` นับ canonical 6-mer ต่อ fragment แล้ว cache เป็น
+`cache_dir/zou_k6c_{split}.npy` · ฟิต scaler บนแถวที่เทรนจริง · ensemble 3 โมเดล ·
+เขียน `zou_mixed.json/.csv` และ `proba_{variant}_{regime}_test.npy`
+**ต้องระวัง** **ตัวเดียวในโฟลเดอร์นี้ที่รับ `--config`** แต่ default ยังเป็น v1 และ
+`server/18_zou.sh` **ไม่ส่งให้** · cache ถูกใช้ซ้ำถ้า shape ตรงเท่านั้น **ไม่ตรวจ
+identity ของ dataset** · รัน `--regimes/--variants` ย่อยจะ**เขียนทับ** `zou_mixed.json/.csv`
+ด้วยผลของรอบนั้นอย่างเดียว
+**แก้ล่าสุด** `ffa2382` 2026-11-04 — แยก "ไม่มีสัญญาณ" ออกจาก "threshold ผิดสำหรับ base rate นี้"
+
+### `baseline/{run_composition,summarize,verify_features,capture_environment}.py`
+**ทำอะไร** `run_composition.py` logistic regression 5 แบบ (`gc_only` `ori_only`
+`gc+ori` `kmer5` `kmer5+gc+ori`) บนทั้ง dataset โดยไม่ subsample ·
+`summarize.py` แปลง JSON ของ PlasFlow/Zou/PlasClass เป็น `summary.md` ·
+`verify_features.py` เทียบ k-mer counter กับ brute force และ TF-IDF/scaler กับ sklearn ·
+`capture_environment.py` บันทึก environment
+**ต้องระวัง** ทั้งสี่**ฮาร์ดโค้ด `config.yaml`** · `run_composition.py` import
+`esm2.composition` ผ่าน `sys.path` และ **ไม่บันทึก probability ของ validation**
+จึง score ที่ threshold ปรับแล้วในระดับเทียบกับ ESM ไม่ได้ · ไม่มีสคริปต์ใน `server/`
+เรียก `run_composition.py` · `summarize.py` ขึ้นต้นไฟล์ด้วย BOM
+**แก้ล่าสุด** `e7d5e31` 2026-11-02 · `85acb60` 2026-09-24 · `85acb60` 2026-09-24 ·
+`85acb60` 2026-09-24
+
+### `baseline/plasme_arch/make_ref_proteins.py`
+**ทำอะไร** ดึง FASTA ของ plasmid replicon ใน train split มาแบ่ง chunk เพื่อรัน prodigal
+และสร้างฐาน protein cluster ของ PLASMe (กันการรั่วจาก PLSDB)
+**ใครเรียก** `server/23_plasme_pc.sh`
+**ต้องระวัง** ไม่มี path ของ v1 ในโค้ด ทุกอย่างมาจาก argument · ใช้ **replicon เต็ม
+ไม่ใช่ fragment** โดยตั้งใจ · exit 1 ถ้า id ใดไม่พบใน FASTA ต้นทาง
+**แก้ล่าสุด** `cc201ce` 2026-12-12
+
+---
+
+# `tools-baseline/` — เครื่องมือสำเร็จรูปที่เทรนมาแล้ว
+
+`tools-baseline/config.yaml` เป็น config เดียว ชี้ `dataset_mixed` (v1) และ
+**`results_dir: ../baseline/results_mixed`** ซึ่งเป็นผล v1 ที่ CLAUDE.md ห้ามเขียนทับ
+ทุกสคริปต์รับ `--config` ได้ แต่ **ไม่มีสคริปต์ใน `server/` ที่ส่งให้** ทั้งหมดจึงใช้ v1
+
+### `tools-baseline/toolbase/{cfg,parse,rules}.py`
+**ทำอะไร** `cfg.py` โหลด config และ import เมตริกจาก `baseline/` · `parse.py` อ่านผล
+ของสี่เครื่องมือโดยจับคอลัมน์ผ่านชื่อที่ normalise แล้ว ไม่ใช่ตำแหน่ง ·
+`rules.py` ถอดกฎตัดสินของ Platon (3 โหมด) และ PLASMe (3 โหมด) ให้คำนวณซ้ำออฟไลน์
+จากการรันครั้งเดียว
+**ต้องระวัง** `cfg.load_config` mkdir สามโฟลเดอร์ให้ทันที · `parse.py` ไฟล์ผลที่ว่าง
+หรือไม่มี **คืน DataFrame ว่างโดยไม่ error** ผู้เรียกต้องแยก "ไม่รัน" ออกจาก "ไม่พบอะไร" เอง ·
+PLASMe ต้องอ่านจาก `PLASMe_candidate.csv` ไม่ใช่ `_report.csv` · `rules.py` ค่าคงที่
+ถอดจากเอกสาร Platon 1.7 และ PLASMe v1.1 **เวอร์ชันที่ติดตั้งต่างไปจะไม่ตรง** ·
+NaN ของ RDS ถือเป็น chromosome
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19 · `4618f76` 2026-11-02 · `4618f76` 2026-11-02
+
+### `tools-baseline/shard_by_assembly.py`
+**ทำอะไร** แบ่ง split หนึ่งเป็น FASTA รายละ assembly พร้อม manifest และ index ของ fragment
+**ใครเรียก** `server/10_shard.sh`
+**ต้องระวัง** default config ชี้ v1 · `shard_dir` เป็น `tools-baseline/shards`
+**ไม่แยกตามเวอร์ชัน** รันกับชุดใหม่โดยไม่เปลี่ยน config **จะลบ shard ของ v1** ·
+ถ้ามี shard ไม่ครบจะลบ `*.fasta` ทั้งหมดแล้วเขียนใหม่
+**แก้ล่าสุด** `aba11ed` 2026-11-02
+
+### `tools-baseline/collect_{platon,mobsuite,plasme,plasmidhunter}.py`
+**ทำอะไร** รวมผลของเครื่องมือหนึ่งตัวทุก shard เป็นตารางระดับ fragment
+**ใครเรียก** `server/14_collect_score.sh`
+**ทำงานยังไง** โครงคล้ายกัน: อ่านผลรายชาร์ด → fatal ถ้า shard หาย (platon มี
+`--allow-missing-shards`) → left-join กับ `fragment_index` → กำหนด `reported`
+และ `pred_*` → เขียน `predictions_<tool>_{split}.csv` · plasme/plasmidhunter ใช้
+`.done` เป็นสัญญาณว่า shard เสร็จ ส่วน platon/mobsuite ใช้การมีอยู่ของไฟล์ผล
+**ต้องระวัง** ต้องมี `shards/` จาก 10 และผลจาก 11/12/16/17 ก่อน · mobsuite ทิ้ง contig
+สั้นกว่า `--min_length` และ fragment สั้นสุดของชุดคือ 1,000 bp **อยู่ขอบพอดี** ·
+plasme `SystemExit` ถ้าโหมด `balance` ที่คำนวณซ้ำไม่ตรงกับรายงานของ PLASMe เอง ·
+**plasmidhunter สมมติว่า fragment id มี underscore พอดีหนึ่งตัว** รูปแบบ id เปลี่ยน
+แล้วจะ FATAL
+**แก้ล่าสุด** `fa4fbbc` 2026-10-19 · `fa4fbbc` 2026-10-19 · `4618f76` 2026-11-02 ·
+`4618f76` 2026-11-02
+
+### `tools-baseline/{score_tools,collect_runtime,make_smoke_fasta}.py` และ `verify_*_modes.py`
+**ทำอะไร** `score_tools.py` ให้คะแนนสี่เครื่องมือด้วยเมตริกเดียวกับ baseline ที่ retrain
+โดยรายงานทั้งสามนโยบายสำหรับ fragment ที่ไม่ได้จำแนก · `collect_runtime.py` รวมต้นทุน
+การรันต่อ shard และต่อ Mbp · `make_smoke_fasta.py` สร้าง FASTA เล็กสำหรับ smoke test ·
+`verify_platon_modes.py` / `verify_plasme_modes.py` ตรวจว่ากฎ offline ตรงกับผลจริง
+**ต้องระวัง** `score_tools.py` เขียน **`tool_baselines.json/.csv` ลง
+`baseline/results_mixed/` โดยไม่มี suffix เวอร์ชัน** รันกับชุดใหม่ = ทับผล v1 ·
+threshold ที่รายงานเป็น **oracle ปรับบน test เอง** ไม่ใช่ operating point ที่เทียบได้ ·
+`collect_runtime.py` แถวที่มาจาก log จะมี `wall_only=True` (ไม่มี CPU/RSS) และแถว Zou
+ครอบคลุมทุก split/regime/variant ไม่ใช่ต้นทุนต่อ shard · `make_smoke_fasta.py`
+เลือก fragment **สั้นที่สุด** จึงไม่เป็นตัวแทนของการแจกแจงความยาว
+**แก้ล่าสุด** `ffa2382` 2026-11-04 · `a016c17` 2026-11-02 · `fa4fbbc` 2026-10-19 ·
+`fa4fbbc` 2026-10-19 · `4618f76` 2026-11-02
+
+---
+
+# `analysis/` — สคริปต์ทำรายงาน
+
+รันแยกหลัง step07 และหลังได้ผลโมเดล `run_pipeline.py` ไม่ได้เรียก
+
+### `analysis/dataset_stats.py`
+**ทำอะไร** คำนวณตารางสถิติชุดข้อมูลสำหรับหัวข้อ dataset ของรายงาน (class balance,
+ความยาว, GC, โครงสร้าง replicon, taxonomy, ความสมบูรณ์ของ split)
+**ใครเรียก** `server/30_report.sh` (ไม่ส่ง `--dataset` จึงใช้ default v1)
+**ต้องระวัง** **`--out` default เป็น `analysis/results` ไม่มี suffix** รันด้วย
+`--dataset .../dataset_v2` โดยไม่ส่ง `--out` **จะทับผลของ v1** · `leakage_ok` ตรวจ
+เฉพาะ cluster_id และ replicon_id ส่วน assembly ที่ข้าม split แค่รายงาน ไม่ถือว่าผิด
+ซึ่งเป็นความจริงของ v1 แต่ v2/v3 ตั้งใจให้เป็น 0
+**แก้ล่าสุด** `aba11ed` 2026-11-02
+
+### `analysis/gc_signal.py`
+**ทำอะไร** วัดว่า recall ของ plasmid fragment ขึ้นกับความต่างของ GC ระหว่าง plasmid
+กับโครโมโซมโฮสต์หรือไม่
+**ต้องระวัง** **`DATASET` และ `REPLICONS` ฮาร์ดโค้ดเป็น v1 ไม่มี env override**
+ส่วน `BASE_RESULTS`/`ESM_RESULTS`/`ESM_CACHE` override ได้ ถ้าชี้ผล v2 แต่ `test.csv`
+ยังเป็น v1: baseline ถูกข้ามเพราะจำนวนแถวไม่ตรง **แต่ ESM จับคู่ด้วย `fragment_id`
+แบบ inner merge และ ID เป็นเลขลำดับที่ไม่คงที่ข้ามเวอร์ชัน จึงอาจจับคู่ผิดตัวโดยไม่เตือน** ·
+`OUT` ไม่มี suffix จึงทับผลเดิม · โมเดลที่มี <30 fragment ถูกข้ามเงียบ ๆ
+**แก้ล่าสุด** `f7a3b4e` 2026-10-28
+
+### `analysis/run_provenance.py` · `analysis/dump_tables.py`
+**ทำอะไร** `run_provenance.py` สรุปว่ามีข้อมูลผ่านการรันกี่ record และใช้ทรัพยากร
+คลัสเตอร์เท่าไร · `dump_tables.py` พิมพ์ผลทุกไฟล์เป็นตาราง markdown ให้วางลงรายงาน
+(อ่านอย่างเดียว ไม่เขียนไฟล์)
+**ต้องระวัง** `run_provenance.py` default `ESM_CACHE`/`ESM_RESULTS` เป็น `*_server`
+**ตรงข้ามกับ `gc_signal.py` และ `dump_tables.py` ที่ default เป็น `*_mixed`** ·
+`DISK_TARGETS` ฮาร์ดโค้ดเป็น `data/dataset` (ชุด 5 kb) ตารางขนาดดิสก์จึงไม่ใช่ของ
+v1/v2 แม้ตั้ง env แล้ว · จำนวน amino acid เป็นค่าประมาณ ·
+`dump_tables.py` **ฮาร์ดโค้ด `_mixed` ในหลาย path** และ **ข้อความอธิบายใต้ตาราง
+มีตัวเลขของ v1 ฝังอยู่** ("16,944 test fragments", "1 plasmid in 40",
+"173 of the 381 plasmid replicons", "40:1") ใช้พิมพ์ผลของชุดอื่นแล้ว **ตัวเลขเหล่านี้
+จะผิดโดยที่ตารางด้านบนถูก**
+**แก้ล่าสุด** `aba11ed` 2026-11-02 · `48fc267` 2026-11-04

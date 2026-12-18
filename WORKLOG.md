@@ -95,3 +95,55 @@ assembly 1.313 → 0.888 และ % assembly ที่มี plasmid 49.0% → 
 
 **ค้าง** ยังไม่ชี้ขาดว่าควรเก็บ cap ระดับสปีชีส์ไว้มั้ย หรือควรใช้เกณฑ์อื่นที่
 ไม่ลงโทษ assembly ที่ plasmid เยอะ · ตอนนี้เดินหน้าด้วย mps=2 ไปก่อน
+
+---
+
+## 2026-12-19 · ทำ CODEMAP.md และพบสองช่องโหว่ที่ไม่มีใครนับไว้ในแผน v3
+
+**ทำอะไร** อ่านโค้ดทุกไฟล์ (124 ไฟล์ · 14,769 บรรทัด) ด้วย agent สี่ตัวขนานกัน
+แล้วประกอบเป็น `CODEMAP.md` 63 หัวข้อ · เพิ่ม policy ใน `CLAUDE.md` ว่าต้องอ่านก่อนแก้
+และอัปเดตในรอบเดียวกับที่แก้โค้ด
+
+**ผล** สองเรื่องที่กระทบแผน v3 โดยตรง และตรวจยืนยันเองแล้วทั้งคู่:
+
+1. **baseline 8 จาก 9 ไฟล์รับ `--config` ไม่ได้** [วัด `grep -c '\-\-config' baseline/*.py`]
+   — `prepare_features` `run_plasflow` `run_zou` `run_plasclass` `run_composition`
+   `summarize` `capture_environment` `verify_features` ฮาร์ดโค้ด `baseline/config.yaml`
+   ซึ่งชี้ `dataset_mixed` (v1) มีแค่ `run_zou_mixed.py` ที่รับได้
+   CLAUDE.md เขียนว่า "ทุก baseline จะถูก retrain บน v2" แต่**โค้ดปัจจุบันทำไม่ได้**
+
+2. **tools-baseline เขียนทับผล v1 ได้** [วัด `tools-baseline/config.yaml:37`
+   ตั้ง `results_dir: ../baseline/results_mixed` และ `score_tools.py:305` เขียน
+   `tool_baselines.json` ลงไปโดยไม่มี suffix เวอร์ชัน] — ขัดกับกฎ "ห้ามเขียนทับ
+   results_mixed" ใน CLAUDE.md
+
+เรื่องเล็กอีกสองข้อ: `_audit_gates.py:52` รับ `reps` มาแล้วไม่ใช้เลย `--replicons`
+จึงไม่มีผลกับ gate ข้อไหน [วัด grep เจอชื่อนี้แค่ 3 ที่: def, อ่านไฟล์, ส่งเข้าไป] ·
+`env.sh` ทำ `export DATASET_DIR=...dataset_mixed` แบบไม่มีเงื่อนไข ตั้งทับจากข้างนอกไม่ได้
+
+**ทำไม** ทำ CODEMAP เพราะผู้ใช้จะกลับมาอ่านโค้ดเองในอนาคต และเพราะเหตุผลเบื้องหลัง
+การแก้โค้ดหายไปทุกครั้งที่บทสนทนาขาดตอน ที่ใช้ agent ขนานเพราะ 14,769 บรรทัด
+อ่านทีละไฟล์ในบทสนทนาเดียวไม่พอ context
+
+**ค้าง** ทั้งสองช่องโหว่ยังไม่ได้แก้ และเป็นงานที่ต้องทำก่อนจะ retrain baseline บน v3
+ได้จริง — ไม่ใช่แค่สร้าง config ใหม่ · agent รายงานข้อขัดแย้งกันเรื่องความปลอดภัย
+ของการใช้ sketch cache ร่วมข้ามเวอร์ชัน ตรวจเองแล้วสรุปว่า **ไม่ปลอดภัย** เพราะ
+`step05_cluster.py` หาใน cache ด้วย `replicon_id` อย่างเดียวไม่เทียบ sha256
+และ `replicon_id` เลื่อนได้เมื่อป้ายเปลี่ยน — v3 จึงต้องแยก `metadata_dir`
+
+---
+
+## 2026-12-19 · ตัดสินให้ v3 แยก metadata_dir
+
+**ทำอะไร** เลือกระหว่างใช้ `data/metadata` ร่วมกับ v1/v2 แล้วสำรองไฟล์ที่ไม่มี suffix
+กับแยกเป็น `data/metadata_v3`
+
+**ผล** เลือก **แยกเป็น `data/metadata_v3`** · ไฟล์ที่จะถูกทับถ้าใช้ที่เดิม [วัด]:
+`replicons.csv` `assemblies.csv` `assemblies_filtered_all.csv` `download_status.csv`
+ส่วน `sketch_cache_k21_s2000.npz` ไม่ถูกทับ มันคีย์ด้วย `replicon_id` จึงเติมเข้าไป
+
+**ทำไม** ทางเลือกที่ใช้ที่เดิมต้อง "ไม่ลืมสำรอง" ซึ่งเป็นสิ่งที่พังเสมอ และ sketch cache
+ที่ใช้ร่วมได้ครอบคลุมแค่ ~2,994 จาก 155,321 replicon ไม่คุ้มความเสี่ยง · ผลพลอยได้
+ที่สำคัญกว่าคือมันกันเคส cache คืน sketch ผิดตัวที่พบในวันเดียวกัน
+
+**ค้าง** ยังไม่ได้สร้าง `config_v3.yaml`
