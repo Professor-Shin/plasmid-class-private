@@ -202,14 +202,16 @@ def main(argv=None) -> int:
         return args.max_per_genus or max(30, n // 25)
 
     if args.simulate:
-        print(f"\n{'N':>7} {'plasmid':>9} {'chrom':>9} {'test_pl':>8} {'95%CI':>7} "
+        # "ขอ" คือ --target-n ส่วน "ได้" คือจำนวนจริงหลัง cap ทำงาน สองค่านี้
+        # ต่างกันได้มาก และ "ได้" คือตัวที่ตัดสินทุกอย่างข้างล่าง
+        print(f"\n{'ขอ':>7} {'ได้':>7} {'plasmid':>9} {'chrom':>9} {'test_pl':>8} {'95%CI':>7} "
               f"{'frags':>10} {'pos':>6} {'genera':>7} {'Gbp':>6}")
         for n in args.ladder:
             s = describe(select(pool, n, args.max_per_species, cap_genus(n), args.seed), args.cap)
             if s["assemblies"] < n * 0.9:
                 print(f"{n:>7}   (pool ให้ได้แค่ {s['assemblies']:,})")
                 continue
-            print(f"{n:>7} {s['plasmid']:>9,.0f} {s['chromosome']:>9,.0f} "
+            print(f"{n:>7,} {s['assemblies']:>7,} {s['plasmid']:>9,.0f} {s['chromosome']:>9,.0f} "
                   f"{s['test_plasmid_replicons']:>8,.0f} {'±'+format(s['ci_halfwidth_pts'],'.1f'):>7} "
                   f"{s['fragments_at_cap']:>10,.0f} {s['positive_rate']:>5.1%} "
                   f"{s['genera']:>7,} {s['gbp']:>6.1f}")
