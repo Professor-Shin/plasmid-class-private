@@ -261,3 +261,49 @@ positive rate 35.0% CI ±1.3 จุด [ถอด จาก `PLASMID_FRAGS_AT_CA
 `reports_dir: reports` ใช้ร่วมทุกเวอร์ชัน และ `download_failures.csv` กับ
 `unknown_replicons.csv` ไม่มี suffix v3 จะทับของ v2 · baseline 8 ไฟล์ยังรับ
 `--config` ไม่ได้ · tools-baseline ยังเขียนทับ `baseline/results_mixed/`
+
+---
+
+## 2026-12-20 · เริ่มโหลด FASTA ของ v3 และพบว่า env var หน้าคำสั่งไม่รอดข้าม tmux
+
+**ทำอะไร** รัน `06_select.sh` จริง (job 440198) แล้วรัน `07_fetch_fasta.sh` ใน
+tmux session `v3` · รอบแรกของ `07` รันผิดเวอร์ชัน รอบสองถูก
+
+**ผล** `06` เขียน `data/metadata_v3/assemblies.csv` 34,298 แถว ตรงกับที่ simulate
+ไว้ทุกช่อง [วัด `server/logs/select-440198.out`] — 13,495 species · 1,014 genera ·
+ทำนาย 35,673 plasmid / 37,112 chromosome · 456,711 fragment · positive rate 35.0%
+
+`07` รอบแรก (04:16) **รันด้วย `config_v2.yaml` ไม่ใช่ v3** จึงไปไล่ตรวจ 3,000
+assembly ของ v2 แทนที่จะโหลด 34,298 ของ v3 จบใน 17.8 วินาทีแล้วขึ้น "Pipeline
+complete." ซึ่งดูเหมือนสำเร็จ [วัด `server/logs/fetch-fasta-v3.txt` รอบแรก:
+`config| config_v2.yaml` · `Downloaded=6 skipped=2994`]
+
+ไม่มีอะไรเสียหาย: โหลดเพิ่ม 6 ไฟล์เข้า `data/fasta` ซึ่งใช้ร่วมทุกเวอร์ชันอยู่แล้ว ·
+เขียน `data/metadata/download_status.csv` ของ v2 ทับด้วยเนื้อหาที่สร้างจาก input
+เดียวกัน · `metadata_v3` ไม่ถูกแตะ
+
+รอบสอง (04:21) ถูกต้อง [วัด `config| config_v3.yaml` · `assemblies ที่จะโหลด:
+34298`] อัตราที่วัดได้ 925 assembly ใน 566 วินาที = 0.61 วิ/ตัว → ที่เหลือ
+ประมาณ 5.7 ชม. [ถอด] · ขนาด 1.16 MB/assembly → รวมจบราว 40 GB [ถอด]
+ประมาณการเดิม 9 ชม. / 42 GB สูงไป
+
+**ทำไม** สาเหตุคือ `tmux new -s v3` เปิด shell ใหม่ ตัวแปรที่ใส่ไว้หน้าคำสั่ง
+(`DATASET_CONFIG=config_v3.yaml bash ...`) ไม่ได้ติดไปด้วย `env.sh` จึงเติม
+default `config_v2.yaml` ให้ แล้วทุกอย่างหลังจากนั้น**สอดคล้องกันเองสำหรับ v2**
+`resolve_meta_dir` ที่เพิ่งเขียนในวันเดียวกันจับเคสนี้ไม่ได้ เพราะมันตรวจแค่ว่า
+`META_DIR` ตรงกับ config หรือเปล่า ไม่ได้ตรวจว่า config เป็นตัวที่ผู้ใช้ตั้งใจ —
+ข้อจำกัดนี้ต้องจำไว้ ไม่ใช่ว่ามี guard แล้วจะปลอดภัย
+
+แก้ด้วยการ `export DATASET_CONFIG="config_v3.yaml"` ลง `server/env.local.sh`
+(gitignored ไม่เข้า repo) แทนการพิมพ์ prefix ทุกครั้ง เพราะ `env.sh` source ไฟล์นั้น
+ก่อนแล้วใช้ `:=` ค่าจึงไม่ถูกทับ และมันติดไปทุก shell ทุก tmux ทุก sbatch
+**ผลข้างเคียงที่ต้องจำ: ตั้งแต่นี้ทุกสคริปต์บนเซิร์ฟเวอร์ชี้ v3 เป็น default**
+จะรัน v2 ต้องใส่ `DATASET_CONFIG=config_v2.yaml` หน้าคำสั่งเอง
+
+ทางที่ทิ้ง: ให้ `07` ถามยืนยันก่อนโหลด — ทิ้งเพราะมันพังตอนรันใน batch และ
+ไม่ได้แก้ที่ต้นเหตุ ซึ่งคือการที่เวอร์ชันของ run ไม่มีที่อยู่ถาวร
+
+**ค้าง** การโหลดยังไม่จบ (คาดราว 10:10 ของ 2026-12-20) ยังไม่ได้ตรวจว่าครบ ·
+`08 08b 09` กับ `01 04 05 23` ยังฮาร์ดโค้ด `data/metadata` ต้องแก้ก่อนรันขั้นถัดไป
+ซึ่งตอนนี้อันตรายกว่าเดิม เพราะ `DATASET_CONFIG` ชี้ v3 แล้วแต่สคริปต์พวกนั้น
+จะยังไปอ่านเขียน metadata ของ v2 เงียบ ๆ · `reports_dir` ยังใช้ร่วมกัน
