@@ -65,7 +65,7 @@ dataset ขยับ `dataset_dir` แต่ลืม `cache_dir` = ใช้ em
 `unknown_replicons.csv` **ไม่มี suffix** จึงถูกรอบล่าสุดทับ (ยังไม่ได้แก้) ·
 บล็อก `selection:` อ่านโดย `06_select.sh` เท่านั้น ไม่ใช่ `run_pipeline.py` ·
 เพิ่มคีย์ใหม่ใน config ไม่พอ ต้องมีโค้ดอ่านมันด้วย
-**แก้ล่าสุด** `<HASH>` 2026-12-20 — สร้าง `config_v3.yaml`
+**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — สร้าง `config_v3.yaml`
 
 ### `run_pipeline.py`
 **ทำอะไร** เรียก step01–07 ตามลำดับด้วย config เดียว
@@ -202,7 +202,7 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 เป็นค่าว่างโดยตั้งใจ** `resolve_meta_dir` เติมให้จาก config ตั้งเองได้แต่ต้องตรงกัน
 ไม่งั้นสคริปต์หยุด · `POOL_DIR` ชี้ `data/metadata` เสมอ เป็นพูลร่วมทุกเวอร์ชัน
 ไม่ใช่ output ของเวอร์ชันไหน
-**แก้ล่าสุด** `<HASH>` 2026-12-20 — เพิ่ม `META_DIR` (ว่าง) กับ `POOL_DIR` เพื่อให้ v3
+**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — เพิ่ม `META_DIR` (ว่าง) กับ `POOL_DIR` เพื่อให้ v3
 เขียน metadata แยกได้โดยไม่ต้องก๊อปพูลตามไปด้วย
 
 ### `server/lib.sh`
@@ -219,7 +219,7 @@ singularity รองรับแค่ platon กับ mob_recon · **`resolve
 `cuaim_activate`** เพราะใช้ pyyaml ของ env ไม่ใช่ `python3` เปล่าของ login node ·
 มันตั้ง `META_DIR` จาก `paths.metadata_dir` ของ `$DATASET_CONFIG` และ **`return 1`
 ถ้า `META_DIR` ที่ตั้งมาไม่ตรงกับ config** ไม่ได้แค่เตือน
-**แก้ล่าสุด** `<HASH>` 2026-12-20 — เพิ่ม `resolve_meta_dir` เพราะ 06 กับ 07 ฮาร์ดโค้ด
+**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — เพิ่ม `resolve_meta_dir` เพราะ 06 กับ 07 ฮาร์ดโค้ด
 `data/metadata` ไว้ ซึ่งชี้คนละที่กับ config ได้โดยไม่มีใครรู้
 
 ### `server/00_setup_envs.sh`
@@ -294,7 +294,7 @@ $META_DIR --pool-dir $POOL_DIR --target-n --max-per-species --cap --seed`
 simulate เท่านั้น ค่าที่ใช้สร้างชุดจริงต้องอยู่ใน config ไม่งั้นมันหายไปกับเทอร์มินัล ·
 `--pool-dir` ชี้ `$POOL_DIR` = `data/metadata` เสมอ **ไม่ใช่** `$META_DIR` เพราะ
 `assemblies_filtered_all.csv` กับ `replicon_inventory.csv` เป็นของร่วมทุกเวอร์ชัน
-**แก้ล่าสุด** `<HASH>` 2026-12-20 — เลิกฮาร์ดโค้ด `data/metadata` · ย้ายพารามิเตอร์
+**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — เลิกฮาร์ดโค้ด `data/metadata` · ย้ายพารามิเตอร์
 การเลือกไปอยู่ใน config · ต่อ `--require-genus-both-classes` (§5.2)
 
 ### `server/07_fetch_fasta.sh`
@@ -306,7 +306,7 @@ SSH ให้รันใน `tmux new -s v3` แล้ว `Ctrl-b d` (หรื
 **ต้องระวัง** ต้องรัน 06 แบบไม่ใช่ SIMULATE ก่อน ไม่งั้นโหลดตาม `assemblies.csv` เก่า ·
 resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · `fasta_dir` **ใช้ร่วมทุกเวอร์ชันโดยตั้งใจ**
 ตั้งชื่อตาม accession จึงไม่ทับกันและไม่โหลดซ้ำ
-**แก้ล่าสุด** `<HASH>` 2026-12-20 — เลิกฮาร์ดโค้ด `data/metadata` ซึ่งทำให้บรรทัดนับ
+**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — เลิกฮาร์ดโค้ด `data/metadata` ซึ่งทำให้บรรทัดนับ
 จำนวนกับ step02 ชี้คนละโฟลเดอร์ได้
 
 ### `server/08_label_qc.sh`
@@ -570,7 +570,7 @@ n_replicon - n_plasmid` ทำให้ molecule แบบ `unknown` ถูก�
 อาจทำให้ทิ้ง genus ผิดตัว · **`--pool-dir` คนละตัวกับ `--meta-dir`** ตัวแรกคือที่อ่าน
 พูล (ของร่วมทุกเวอร์ชัน) ตัวหลังคือที่เขียน `assemblies.csv` (ของเวอร์ชันนั้น)
 ไม่ส่ง `--pool-dir` = ใช้ `--meta-dir` ทั้งสองทาง ซึ่งคือพฤติกรรมเดิม
-**แก้ล่าสุด** `<HASH>` 2026-12-20 — เพิ่มตัวกรอง genus §5.2 และ `--pool-dir`
+**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — เพิ่มตัวกรอง genus §5.2 และ `--pool-dir`
 เพื่อให้ v3 อ่านพูลจาก `data/metadata` แต่เขียนลง `data/metadata_v3`
 
 ### `server/_sketch_prepass.py`
