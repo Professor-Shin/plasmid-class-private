@@ -13,6 +13,10 @@ Two modes:
                         metadata only, writes nothing, takes seconds.
   (default)             write data/metadata/assemblies.csv for step02.
 
+``--require-genus-both-classes`` additionally drops every genus that holds only
+chromosomes or only plasmids, before any cap is applied (section 5.2 of the v3
+plan). Off by default, so the v1/v2 selections stay reproducible.
+
 The inventory (``04_fetch_reports.sh`` -> ``05_ingest.sh``) is used when present.
 Without it the script falls back to ``replicon_count`` from assembly_summary and
 a per-genus estimate of chromosomes per assembly, which is what --simulate uses
@@ -85,6 +89,35 @@ def attach_counts(pool: pd.DataFrame, inventory: Path, replicons: Path) -> tuple
     return out, f"estimated from replicon_count (x{FALLBACK_CALIBRATION} calibration)"
 
 
+def filter_genus_both_classes(pool: pd.DataFrame, exact: bool) -> pd.DataFrame:
+    """Section 5.2: keep only genera that carry BOTH chromosome and plasmid.
+
+    A genus present only as chromosomes lets the model answer from taxonomy
+    instead of from sequence: within that genus every fragment has the same
+    label, so recognising the genus is sufficient. Dropping those genera is
+    what makes the remaining signal have to come from the molecule.
+
+    This is a filter on the POOL, applied before any cap. It is not what
+    ``max_per_species`` does - that one limits repetition inside a species and
+    cannot remove a single-class genus, however tight it is set.
+    """
+    if not exact:
+        sys.exit("FATAL: --require-genus-both-classes needs exact replicon counts.\n"
+                 "       The fallback estimate derives n_plasmid from replicon_count, so a\n"
+                 "       genus could be dropped on an estimate. Run 04_fetch_reports.sh and\n"
+                 "       05_ingest.sh first so replicon_inventory.csv exists.")
+    g = pool.groupby("genus")[["n_plasmid", "n_chromosome"]].sum()
+    keep = set(g.index[(g["n_plasmid"] > 0) & (g["n_chromosome"] > 0)])
+    out = pool[pool["genus"].isin(keep)].reset_index(drop=True)
+    dropped = g.loc[~g.index.isin(keep)]
+    chrom_only = int(((dropped["n_chromosome"] > 0) & (dropped["n_plasmid"] == 0)).sum())
+    plas_only = int(((dropped["n_plasmid"] > 0) & (dropped["n_chromosome"] == 0)).sum())
+    print(f"genus filter    {len(pool):,} -> {len(out):,} assemblies  "
+          f"({g.index.size:,} -> {len(keep):,} genera; "
+          f"dropped {chrom_only:,} chromosome-only, {plas_only:,} plasmid-only)")
+    return out
+
+
 def select(pool: pd.DataFrame, n: int, max_per_species: int, max_per_genus: int | None,
            seed: int) -> pd.DataFrame:
     """Quota sampling: shuffle once, then take under each cap, then truncate.
@@ -127,13 +160,22 @@ def describe(sel: pd.DataFrame, cap: int) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--meta-dir", default="dataset pipeline1/data/metadata")
+    ap.add_argument("--meta-dir", default="dataset pipeline1/data/metadata",
+                    help="where assemblies.csv is WRITTEN - per-version (paths.metadata_dir)")
+    ap.add_argument("--pool-dir", default=None,
+                    help="where the pool is READ from (assemblies_filtered_all.csv, "
+                         "replicon_inventory.csv, replicons.csv). Defaults to --meta-dir. "
+                         "These three come from the RefSeq snapshot and are shared by every "
+                         "dataset version, so v3 reads them from data/metadata while writing "
+                         "into data/metadata_v3.")
     ap.add_argument("--summary", default=None,
                     help="assembly_summary-derived pool; defaults to assemblies_filtered_all.csv")
     ap.add_argument("--target-n", type=int, default=1000)
     ap.add_argument("--max-per-species", type=int, default=2)
     ap.add_argument("--max-per-genus", type=int, default=0,
                     help="0 = auto (target_n/25, floor 30)")
+    ap.add_argument("--require-genus-both-classes", action="store_true",
+                    help="section 5.2: drop genera that hold only one of the two classes")
     ap.add_argument("--cap", type=int, default=8, help="fragments per replicon, for prediction only")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--simulate", action="store_true", help="print a ladder and write nothing")
@@ -143,11 +185,18 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     meta = Path(args.meta_dir)
-    pool = load_pool(meta, Path(args.summary) if args.summary else None)
-    pool, source = attach_counts(pool, meta / "replicon_inventory.csv", meta / "replicons.csv")
-    print(f"pool            {len(pool):,} assemblies")
+    pool_dir = Path(args.pool_dir) if args.pool_dir else meta
+    pool = load_pool(pool_dir, Path(args.summary) if args.summary else None)
+    pool, source = attach_counts(pool, pool_dir / "replicon_inventory.csv",
+                                 pool_dir / "replicons.csv")
+    print(f"pool            {len(pool):,} assemblies  (จาก {pool_dir})")
     print(f"replicon counts {source}")
     print(f"seed            {args.seed}  max_per_species={args.max_per_species}")
+    if args.require_genus_both_classes:
+        pool = filter_genus_both_classes(pool, source.startswith("inventory"))
+    else:
+        print("genus filter    OFF (ชุด v1/v2 ไม่ได้ใช้ - ส่ง --require-genus-both-classes "
+              "ถ้าต้องการตามหัวข้อ 5.2)")
 
     def cap_genus(n: int) -> int:
         return args.max_per_genus or max(30, n // 25)

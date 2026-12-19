@@ -49,6 +49,39 @@ cuaim_activate() {
   echo "  python| $(command -v python) ($(python --version 2>&1))"
 }
 
+# metadata_dir เป็นของ config ไม่ใช่ของ env.sh ที่ผ่านมาสคริปต์เขียน
+# "data/metadata" ทับไว้ตรง ๆ ซึ่งแปลว่า config_v2 กับ config_v3 ชี้คนละที่ได้
+# โดยที่ 06 ยังเขียนลงที่เดิม แล้ว step02 ไปอ่านอีกที่แบบเงียบ ๆ ตัวนี้อ่านค่าจริง
+# จาก paths.metadata_dir ของ $DATASET_CONFIG มาตั้งให้ $META_DIR
+#
+# ตั้ง META_DIR มาเองได้ แต่ถ้าไม่ตรงกับ config จะ "หยุด" ไม่ใช่เตือน เพราะความ
+# ไม่ตรงแบบนี้คือเคสที่พังเงียบที่สุด - ได้ชุดข้อมูลที่ผสม metadata สองเวอร์ชัน
+# ต้องเรียกหลัง cuaim_activate เพราะใช้ pyyaml
+resolve_meta_dir() {
+  local cfg="$PROJECT/dataset pipeline1/$DATASET_CONFIG"
+  [[ -r "$cfg" ]] || { echo "FATAL: อ่าน config ไม่ได้: $cfg" >&2; return 1; }
+  local rel
+  rel="$(python - "$cfg" <<'PYEOF'
+import sys, yaml
+cfg = yaml.safe_load(open(sys.argv[1], encoding="utf-8")) or {}
+print(cfg["paths"]["metadata_dir"])
+PYEOF
+)" || { echo "FATAL: อ่าน paths.metadata_dir จาก $cfg ไม่ได้" >&2; return 1; }
+  local want="$PROJECT/dataset pipeline1/$rel"
+  if [[ -z "${META_DIR:-}" ]]; then
+    META_DIR="$want"
+  elif [[ "$META_DIR" != "$want" ]]; then
+    echo "FATAL: META_DIR ไม่ตรงกับ paths.metadata_dir ของ $DATASET_CONFIG" >&2
+    echo "       META_DIR = $META_DIR" >&2
+    echo "       config   = $want" >&2
+    echo "       แก้อย่างใดอย่างหนึ่งให้ตรงกัน แล้วรันใหม่" >&2
+    return 1
+  fi
+  export META_DIR
+  echo "  meta  | $META_DIR"
+  echo "  config| $DATASET_CONFIG"
+}
+
 # Run one of the external tools under whichever runtime env.sh selects, so that
 # falling back from bioconda to a Singularity image is a one-variable change.
 #   run_tool platon <args...>   |   run_tool mob_recon <args...>

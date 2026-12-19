@@ -161,6 +161,14 @@ export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
 : "${REPORTS_CACHE:=$PROJECT/dataset pipeline1/data/reports_cache}"
 # config ของ pipeline ที่ 03/07/08/09 เรียก (v2 = cap + keep_assembly_together)
 : "${DATASET_CONFIG:=config_v2.yaml}"
+# metadata_dir ไม่ได้ตั้งตายตัวที่นี่โดยตั้งใจ resolve_meta_dir (lib.sh) อ่านจาก
+# paths.metadata_dir ของ $DATASET_CONFIG ให้ ตั้งทับได้ แต่ถ้าไม่ตรงกับ config
+# สคริปต์จะหยุด - v2 กับ v3 ชี้คนละโฟลเดอร์ การเดาเอาเองคือที่มาของการผสมเวอร์ชัน
+: "${META_DIR:=}"
+# พูลที่ทุกเวอร์ชันใช้ร่วมกัน ไม่ใช่ output ของเวอร์ชันไหน: assemblies_filtered_all.csv
+# (step01) กับ replicon_inventory.csv (05_ingest) มาจาก snapshot ของ RefSeq ตรง ๆ
+# v3 จึงอ่านพูลจากที่นี่ แต่เขียน assemblies.csv ลง $META_DIR ของตัวเอง
+: "${POOL_DIR:=$PROJECT/dataset pipeline1/data/metadata}"
 
 # --- การเลือก assembly (06_select.sh) ---
 # เริ่มที่ 1000 ตามบันไดใน PLAN-scaling-ladder.md: องค์ประกอบนิ่งตั้งแต่ N~1000
@@ -188,6 +196,6 @@ export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
 # DATASET_DIR ด้านบนยังชี้ชุด v1 (dataset_mixed) ไว้ให้ 11-18/20-22 ใช้ต่อ ห้ามทับ
 : "${DATASET_V2_DIR:=$PROJECT/dataset pipeline1/data/dataset_v2}"
 
-export SOURCE_SNAPSHOT REPORTS_CACHE DATASET_CONFIG TARGET_ASSEMBLIES \
+export SOURCE_SNAPSHOT REPORTS_CACHE DATASET_CONFIG META_DIR POOL_DIR TARGET_ASSEMBLIES \
        MAX_PER_SPECIES SELECT_SEED DL_WORKERS GTDB_MARKERS CORE_GENE_MIN \
        CHROMID_POLICY N_SHARDS FRAG_CAP MIN_TEST_PLASMID_REPLICONS DATASET_V2_DIR

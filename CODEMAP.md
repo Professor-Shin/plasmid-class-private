@@ -21,6 +21,10 @@
 `assemblies.csv` · `assemblies_filtered_all.csv` · `download_status.csv` ·
 `replicons.csv` · `sketch_cache_k21_s2000.npz`
 
+**v3 ไม่โดนข้อนี้แล้ว** `config_v3.yaml` ตั้ง `metadata_dir: data/metadata_v3`
+และ `06/07` เลิกฮาร์ดโค้ด `data/metadata` หันไปเรียก `resolve_meta_dir` แทน
+แต่ `01 04 05 08 08b 09 23` **ยังฮาร์ดโค้ดอยู่** ต้องแก้ก่อนรันขั้นเหล่านั้นกับ v3
+
 **2. sketch cache ไม่ตรวจว่า id ตรงกับ sequence** `step05_cluster.py` หาใน cache
 ด้วย `replicon_id` อย่างเดียว ไม่เทียบ sha256 และ `replicon_id` คือ
 `<accession>_<chr|p|unk><ลำดับภายในชนิดนั้น>` ถ้าป้ายของ replicon ตัวใดเปลี่ยน
@@ -39,6 +43,29 @@ dataset ขยับ `dataset_dir` แต่ลืม `cache_dir` = ใช้ em
 ---
 
 # `dataset pipeline1/` — ไปป์ไลน์สร้างชุดข้อมูล
+
+### `config.yaml` · `config_v2.yaml` · `config_v3.yaml`
+**ทำอะไร** พารามิเตอร์ทุกตัวที่เปลี่ยนชุดข้อมูล หนึ่งไฟล์ต่อหนึ่งเวอร์ชัน
+**ทำงานยังไง** `utils.load_config` ทำ `yaml.safe_load` เฉย ๆ **ไม่มี schema ไม่มีการ
+ตรวจคีย์แปลกปลอม** คีย์ที่พิมพ์ผิดจึงเงียบ · `path_for(cfg, key)` แปลง `paths.<key>`
+เป็น path เต็มแล้ว `mkdir -p` ให้ · `report_tag` เป็น suffix ของไฟล์ผลลัพธ์ ·
+`output_dir_key` ชี้ว่า `paths.<key>` ไหนคือโฟลเดอร์ของชุดนี้
+**ต่างกันตรงไหน**
+
+| | v1 `config.yaml` | v2 `config_v2.yaml` | v3 `config_v3.yaml` |
+|---|---|---|---|
+| `metadata_dir` | `data/metadata` | `data/metadata` | `data/metadata_v3` |
+| `output_dir_key` | `dataset_mixed_dir` | `dataset_v2_dir` | `dataset_v3_dir` |
+| `report_tag` | `_mixed` | `_v2` | `_v3` |
+| `selection:` | ไม่มี | ไม่มี | มี |
+
+**ต้องระวัง** v1 กับ v2 ใช้ `metadata_dir` **ร่วมกัน** ไฟล์ที่ไม่มี suffix จึงทับกัน
+(ดูกับดักข้อ 1) v3 แยกแล้ว · `fasta_dir` ยังใช้ร่วมทุกเวอร์ชัน **โดยตั้งใจ** ·
+`reports_dir: reports` ก็ใช้ร่วมเช่นกัน ไฟล์อย่าง `download_failures.csv` และ
+`unknown_replicons.csv` **ไม่มี suffix** จึงถูกรอบล่าสุดทับ (ยังไม่ได้แก้) ·
+บล็อก `selection:` อ่านโดย `06_select.sh` เท่านั้น ไม่ใช่ `run_pipeline.py` ·
+เพิ่มคีย์ใหม่ใน config ไม่พอ ต้องมีโค้ดอ่านมันด้วย
+**แก้ล่าสุด** `<HASH>` 2026-12-20 — สร้าง `config_v3.yaml`
 
 ### `run_pipeline.py`
 **ทำอะไร** เรียก step01–07 ตามลำดับด้วย config เดียว
@@ -170,20 +197,30 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 มีแต่ `00` ที่เช็ก · `DATASET_DIR` `REPO` `SHARD_DIR` `TOOL_OUT` `SERVER_LOGS` `SNAPSHOT_DIR`
 เป็น `export X=...` **ตรง ๆ ไม่ใช่ `:=`** ตั้งทับจากข้างนอกไม่ได้ · `DATASET_DIR`
 ล็อก v1 ไว้ สาย v2/v3 ต้องใช้ `DATASET_V2_DIR` · `TARGET_ASSEMBLIES` default 1000
-ชุดใหญ่ต้องตั้งเอง
-**แก้ล่าสุด** `af512d5` 2026-12-08 — ให้ audit ตรวจชุดที่ build นี้สร้าง ไม่ใช่ชุดที่มันแทนที่
+ชุดใหญ่ต้องตั้งเอง — **แต่ตั้งแต่ v3 ค่านี้กับ `MAX_PER_SPECIES` ไม่มีผลแล้วถ้า config
+มีบล็อก `selection:`** `06_select.sh` จะใช้ค่าจาก config แทน · `META_DIR` **default
+เป็นค่าว่างโดยตั้งใจ** `resolve_meta_dir` เติมให้จาก config ตั้งเองได้แต่ต้องตรงกัน
+ไม่งั้นสคริปต์หยุด · `POOL_DIR` ชี้ `data/metadata` เสมอ เป็นพูลร่วมทุกเวอร์ชัน
+ไม่ใช่ output ของเวอร์ชันไหน
+**แก้ล่าสุด** `<HASH>` 2026-12-20 — เพิ่ม `META_DIR` (ว่าง) กับ `POOL_DIR` เพื่อให้ v3
+เขียน metadata แยกได้โดยไม่ต้องก๊อปพูลตามไปด้วย
 
 ### `server/lib.sh`
 **ทำอะไร** ฟังก์ชันช่วยที่ job script ทุกตัว source ต่อจาก env.sh
 **ทำงานยังไง** `cuaim_modules [gpu]` ทำ `module purge` แล้วโหลด conda (+CUDA) ·
 `cuaim_activate <prefix>` เปิด env ด้วย path เต็ม · `run_tool` เลือก conda/singularity ·
 `timed_tool` ห่อด้วย `_timed_run.py` เก็บ wall/CPU/RSS · `shard_for_task` แปลง
-array index เป็นบรรทัดของ manifest
+array index เป็นบรรทัดของ manifest · `resolve_meta_dir` อ่าน `paths.metadata_dir`
+จาก `$DATASET_CONFIG` ด้วย pyyaml แล้วตั้ง/ตรวจ `$META_DIR`
 **Slurm** ไม่ใช่ sbatch
 **ต้องระวัง** ทุก job ต้องเรียก `cuaim_modules` เอง batch job ไม่รับโมดูลจากเทอร์มินัล
 ที่ submit · `shard_for_task` ล้มถ้าไม่มี `manifest.csv` (ต้องรัน 10 ก่อน) ·
-singularity รองรับแค่ platon กับ mob_recon
-**แก้ล่าสุด** `e4a8a68` 2026-11-03 — โหลด libstdc++ ของ env ก่อน torch ดึงของระบบเข้ามา
+singularity รองรับแค่ platon กับ mob_recon · **`resolve_meta_dir` ต้องเรียกหลัง
+`cuaim_activate`** เพราะใช้ pyyaml ของ env ไม่ใช่ `python3` เปล่าของ login node ·
+มันตั้ง `META_DIR` จาก `paths.metadata_dir` ของ `$DATASET_CONFIG` และ **`return 1`
+ถ้า `META_DIR` ที่ตั้งมาไม่ตรงกับ config** ไม่ได้แค่เตือน
+**แก้ล่าสุด** `<HASH>` 2026-12-20 — เพิ่ม `resolve_meta_dir` เพราะ 06 กับ 07 ฮาร์ดโค้ด
+`data/metadata` ไว้ ซึ่งชี้คนละที่กับ config ได้โดยไม่มีใครรู้
 
 ### `server/00_setup_envs.sh`
 **ทำอะไร** ตั้งค่าครั้งเดียว: สร้าง conda env 5 ตัว โหลด DB ของ 4 เครื่องมือ และ cache น้ำหนัก ESM-2
@@ -242,22 +279,35 @@ NCBI เขียนทับ URL ทุกวัน snapshot เก่ากู
 
 ### `server/06_select.sh`
 **ทำอะไร** เลือก assembly ตามเป้าหมายโดยใช้ inventory แล้วเขียน `assemblies.csv`
-**ทำงานยังไง** `_select_assemblies.py --target-n $TARGET_ASSEMBLIES
---max-per-species ${MAX_PER_SPECIES:-2} --cap ${FRAG_CAP:-8} --seed ${SELECT_SEED:-42}` ·
-`SIMULATE=1` พิมพ์บันไดอย่างเดียวโดยไม่เขียนไฟล์ (รันด้วย `bash` ไม่ผ่าน srun)
+**ทำงานยังไง** `resolve_meta_dir` ได้ `$META_DIR` จาก config · อ่านบล็อก `selection:`
+ของ config ด้วย python แล้ว `eval` เป็นตัวแปร `CFG_*` · ลำดับความสำคัญคือ
+`*_OVERRIDE` → `CFG_*` (config) → env.sh · เรียก `_select_assemblies.py --meta-dir
+$META_DIR --pool-dir $POOL_DIR --target-n --max-per-species --cap --seed`
+[+ `--require-genus-both-classes` ถ้า config สั่ง] · `SIMULATE=1` พิมพ์บันได
+อย่างเดียวโดยไม่เขียนไฟล์ (รันด้วย `bash` ไม่ผ่าน srun) และใช้ `--ladder $TARGET_N`
+แทนบันได default ของ python ตั้ง `LADDER="500 1000 ..."` เพื่อใส่หลายค่าได้
 **Slurm** cpu / cpu40h / 4 cpu / 16G / 00:30:00
-**ต้องระวัง** `TARGET_ASSEMBLIES` default **1000** · **เขียนทับ** `assemblies.csv`
-ที่ 07 และ step02 อ่าน ไม่มีการสำรอง · รัน `SIMULATE=1` ก่อนเสมอ ·
-**ไม่มีตัวกรอง genus ทั้งสองคลาส** (§5.2 ของ PLAN v3 ยังไม่ได้เขียน)
-**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+**ต้องระวัง** **เขียนทับ** `assemblies.csv` ที่ 07 และ step02 อ่าน ไม่มีการสำรอง ·
+รัน `SIMULATE=1` ก่อนเสมอ · **`TARGET_ASSEMBLIES` กับ `MAX_PER_SPECIES` ใน env.sh
+ไม่มีผลถ้า config มีบล็อก `selection:`** (v3 มี · v1/v2 ไม่มี) ค่าที่ใช้จริงถูกพิมพ์
+ออกมาพร้อมบอกว่ามาจากไหน · `TARGET_N_OVERRIDE`/`MPS_OVERRIDE` มีไว้ลองค่าตอน
+simulate เท่านั้น ค่าที่ใช้สร้างชุดจริงต้องอยู่ใน config ไม่งั้นมันหายไปกับเทอร์มินัล ·
+`--pool-dir` ชี้ `$POOL_DIR` = `data/metadata` เสมอ **ไม่ใช่** `$META_DIR` เพราะ
+`assemblies_filtered_all.csv` กับ `replicon_inventory.csv` เป็นของร่วมทุกเวอร์ชัน
+**แก้ล่าสุด** `<HASH>` 2026-12-20 — เลิกฮาร์ดโค้ด `data/metadata` · ย้ายพารามิเตอร์
+การเลือกไปอยู่ใน config · ต่อ `--require-genus-both-classes` (§5.2)
 
 ### `server/07_fetch_fasta.sh`
 **ทำอะไร** โหลด FASTA เฉพาะ assembly ที่ 06 เลือก (step02)
-**ทำงานยังไง** นับแถวใน `assemblies.csv` แล้ว `run_pipeline.py --steps 2`
-**Slurm** ไม่ใช่ sbatch (login node เพราะต้องมีเน็ต, แนะนำ `nohup`)
+**ทำงานยังไง** `resolve_meta_dir` · ตรวจว่ามี `$META_DIR/assemblies.csv` ถ้าไม่มี
+`exit 1` · นับแถว · `run_pipeline.py --config $DATASET_CONFIG --steps 2`
+**Slurm** ไม่ใช่ sbatch — **login node** เพราะ compute node ไม่มีเน็ต งานจึงตายพร้อม
+SSH ให้รันใน `tmux new -s v3` แล้ว `Ctrl-b d` (หรือ `nohup` ถ้าไม่ต้องการหน้าจอ)
 **ต้องระวัง** ต้องรัน 06 แบบไม่ใช่ SIMULATE ก่อน ไม่งั้นโหลดตาม `assemblies.csv` เก่า ·
-resume ได้
-**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · `fasta_dir` **ใช้ร่วมทุกเวอร์ชันโดยตั้งใจ**
+ตั้งชื่อตาม accession จึงไม่ทับกันและไม่โหลดซ้ำ
+**แก้ล่าสุด** `<HASH>` 2026-12-20 — เลิกฮาร์ดโค้ด `data/metadata` ซึ่งทำให้บรรทัดนับ
+จำนวนกับ step02 ชี้คนละโฟลเดอร์ได้
 
 ### `server/08_label_qc.sh`
 **ทำอะไร** ตรวจป้าย replicon ด้วยกฎ core-gene (prodigal + hmmsearch กับ GTDB marker)
@@ -499,20 +549,29 @@ Prodigal `-p meta` → `hmmsearch --cut_ga` → เขียน `<work>/<acc>.tb
 **ทำอะไร** เลือก assembly ที่จะใช้สร้างชุดข้อมูล หรือด้วย `--simulate` พิมพ์บันได
 ของขนาดเป้าหมายต่าง ๆ โดยไม่เขียนไฟล์
 **ใครเรียก** `06_select.sh`
-**ทำงานยังไง** `load_pool` อ่าน `assemblies_filtered_all.csv` · `attach_counts` merge
-กับ `replicon_inventory.csv` (inner join) ไม่มีก็ประมาณจาก `replicon_count` ×
-`FALLBACK_CALIBRATION` 0.715 · `select` shuffle ด้วย seed → `head(max_per_species)`
+**ทำงานยังไง** `load_pool` อ่าน `assemblies_filtered_all.csv` จาก `--pool-dir` ·
+`attach_counts` merge กับ `replicon_inventory.csv` (inner join) ไม่มีก็ประมาณจาก
+`replicon_count` × `FALLBACK_CALIBRATION` 0.715 · `filter_genus_both_classes`
+(เมื่อส่ง `--require-genus-both-classes`) ทิ้ง genus ที่ผลรวม `n_plasmid` หรือ
+`n_chromosome` เป็น 0 · `select` shuffle ด้วย seed → `head(max_per_species)`
 ต่อ `species_taxid` → `head(max_per_genus)` ต่อ genus → `head(n)` ·
-`describe` ทำนาย plasmid/chromosome, positive rate, CI, จำนวน fragment
+`describe` ทำนาย plasmid/chromosome, positive rate, CI, จำนวน fragment ·
+เขียนผลลง `--meta-dir/assemblies.csv`
 **ต้องระวัง** `--max-per-genus 0` = auto `max(30, n//25)` **โตตาม n** ·
 การคลาย cap ให้ผลเป็น superset เพราะ shuffle คงที่และ `head(k)` ต่อกลุ่มเป็น monotone
 แต่จะเป็น superset แท้ก็ต่อเมื่อตรึง `--max-per-genus` ไว้ · `attach_counts` ใช้
 inner join assembly ที่ไม่มี report **หลุดจากพูลเงียบ ๆ** · `n_chromosome =
 n_replicon - n_plasmid` ทำให้ molecule แบบ `unknown` ถูกนับเป็น chromosome ·
-**ไม่มีตัวกรอง genus ทั้งสองคลาส** (§5.2 ของ PLAN v3) · `PLASMID_FRAGS_AT_CAP8 = 4.48`
-วัดจากชุด 500 เดิม คำทำนาย fragment จึงเป็นค่าประมาณจากชุดนั้น · เขียนทับ
-`assemblies.csv` โดยไม่สำรอง
-**แก้ล่าสุด** `0ca2c69` 2026-12-07 — สร้างชุด v2 บนเซิร์ฟเวอร์
+`PLASMID_FRAGS_AT_CAP8 = 4.48` วัดจากชุด 500 เดิม คำทำนาย fragment จึงเป็นค่า
+ประมาณจากชุดนั้น · เขียนทับ `assemblies.csv` โดยไม่สำรอง ·
+**`--require-genus-both-classes` ปิดโดย default** เพื่อให้ v1/v2 ยัง reproduce ได้
+เปิดเมื่อ config มี `selection.require_genus_both_classes: true` · ตัวกรองนี้
+**exit 1 ถ้าไม่มี `replicon_inventory.csv`** เพราะค่าประมาณจาก `replicon_count`
+อาจทำให้ทิ้ง genus ผิดตัว · **`--pool-dir` คนละตัวกับ `--meta-dir`** ตัวแรกคือที่อ่าน
+พูล (ของร่วมทุกเวอร์ชัน) ตัวหลังคือที่เขียน `assemblies.csv` (ของเวอร์ชันนั้น)
+ไม่ส่ง `--pool-dir` = ใช้ `--meta-dir` ทั้งสองทาง ซึ่งคือพฤติกรรมเดิม
+**แก้ล่าสุด** `<HASH>` 2026-12-20 — เพิ่มตัวกรอง genus §5.2 และ `--pool-dir`
+เพื่อให้ v3 อ่านพูลจาก `data/metadata` แต่เขียนลง `data/metadata_v3`
 
 ### `server/_sketch_prepass.py`
 **ทำอะไร** คำนวณ MinHash sketch ของทุก replicon ที่ step05 จะ cluster ล่วงหน้า
