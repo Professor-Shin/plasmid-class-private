@@ -201,3 +201,63 @@ cap ระดับสปีชีส์ลงโทษ assembly ที่ plasm
 (พบว่า `config_v2.yaml:28` ก็ชี้ `data/metadata` คือ v2 ใช้โฟลเดอร์ร่วมกับ v1
 อยู่แล้ว และสคริปต์ 9 ตัวฮาร์ดโค้ด path นี้) · รัน `06` โหมด simulate ยืนยัน
 ว่าโค้ดจริงให้ตัวเลขตรงกับตารางนี้
+
+---
+
+## 2026-12-20 · เขียนตัวกรอง genus §5.2 ลงโค้ด แยก metadata ของ v3 และยืนยันด้วย simulate
+
+**ทำอะไร** งานก่อนโหลดข้อมูลสามข้อในรอบเดียว: ตัวกรอง genus §5.2 ลง
+`_select_assemblies.py` · สร้าง `config_v3.yaml` · ปลดฮาร์ดโค้ด `data/metadata`
+ใน `06` กับ `07` แล้วรัน `SIMULATE=1` บนเซิร์ฟเวอร์เทียบกับตารางที่วัดไว้
+commit `3a4e1fa` `e84571b` `a5dafbe` `d6b11b2`
+
+**ผล** โค้ดจริงให้ตัวเลขตรงกับสคริปต์วัดชั่วคราวทุกช่อง [วัด
+`DATASET_CONFIG=config_v3.yaml SIMULATE=1 bash server/06_select.sh`]:
+
+```
+genus filter  69,428 -> 65,691 assemblies  (2,382 -> 1,014 genera;
+              dropped 1,368 chromosome-only, 0 plasmid-only)
+     ขอ     ได้   plasmid     chrom  test_pl   95%CI      frags    pos  genera    Gbp
+ 34,826  34,298    35,673    37,112    5,351    ±1.3    456,711 35.0%   1,014  148.9
+```
+
+ตัวเลขที่เพิ่งรู้: genus ที่ถูกทิ้ง **1,368 ตัวเป็นชนิดมีแต่โครโมโซมทั้งหมด
+ไม่มี genus ที่มีแต่ plasmid เลยสักตัว** [วัด] · ทำนาย 456,711 fragment
+positive rate 35.0% CI ±1.3 จุด [ถอด จาก `PLASMID_FRAGS_AT_CAP8 = 4.48`
+ซึ่งวัดจากชุด 500 ของ v1 จึงเป็นค่าประมาณจากชุดนั้น]
+
+เส้นทาง v2 ไม่เปลี่ยน [วัด `DATASET_CONFIG=config_v2.yaml SIMULATE=1`]:
+`META_DIR` = `data/metadata` · พารามิเตอร์จาก env.sh (`target_n=1000 mps=2`) ·
+ตัวกรองปิด · ที่ N=1000 ได้ 947 plasmid / 1,063 chromosome เหมือนเดิม
+
+**ทำไม** สามเรื่องที่ตัดสินระหว่างทาง:
+
+1. **ตัวกรองปิดเป็น default** ไม่ใช่เปิด เพราะ `06_select.sh` ตัวเดียวกันนี้คือ
+   ตัวที่สร้าง v2 ถ้าเปิด default ชุด v2 จะ reproduce ไม่ได้อีก และมันจะเงียบ
+   ด้วย เพราะตัวเลขที่ออกมายังดูสมเหตุสมผล
+
+2. **ตัวกรอง exit 1 ถ้าไม่มี `replicon_inventory.csv`** แทนที่จะตกไปใช้ค่าประมาณ
+   เพราะ fallback คำนวณ `n_plasmid` จาก `replicon_count` การทิ้งทั้ง genus
+   บนค่าประมาณผิดได้ และผลคือข้อมูลหายถาวรโดยไม่มีใครเห็น
+
+3. **เพิ่ม `--pool-dir` แทนที่จะก๊อปพูลเข้า `metadata_v3`** เพราะ
+   `assemblies_filtered_all.csv` (30 MB) กับ `replicon_inventory.csv` มาจาก
+   snapshot ของ RefSeq ตรง ๆ ไม่ใช่ผลของเวอร์ชันไหน ก๊อปตามไปทุกเวอร์ชันคือ
+   สร้างสำเนาที่ต้องคอยให้ตรงกันเอง
+
+4. **พารามิเตอร์การเลือกย้ายจาก env.sh ไปอยู่ใน config** เพราะหัว `config_v2.yaml`
+   เขียนไว้เองว่า "every parameter that can change the resulting dataset lives
+   here" แต่ `TARGET_ASSEMBLIES` กับ `MAX_PER_SPECIES` อยู่ใน env.sh ซึ่งแปลว่า
+   ค่าที่ใช้สร้างชุดจริงหายไปกับเทอร์มินัลที่รัน ไม่เหลือใน repo — เป็นปัญหา
+   ตัวเดียวกับที่ WORKLOG นี้ถูกสร้างมาแก้ · ทางที่ทิ้ง: ให้ env var ชนะ config
+   เสมอ ทิ้งเพราะมันทำให้ config โกหกได้
+
+5. **`resolve_meta_dir` หยุด ไม่ใช่เตือน** เมื่อ `META_DIR` ที่ตั้งมาไม่ตรงกับ
+   config เพราะโหมดพังของเคสนี้คือได้ชุดข้อมูลที่ผสม metadata สองเวอร์ชัน
+   ซึ่งไม่มี error และตรวจเจอยากหลังจากนั้น
+
+**ค้าง** ยังไม่ได้โหลด (`07`) · สคริปต์ `01 04 05 08 08b 09 23` **ยังฮาร์ดโค้ด
+`data/metadata`** ต้องแก้ก่อนรันขั้นเหล่านั้นกับ v3 — `08` เป็นตัวถัดไปที่จะเจอ ·
+`reports_dir: reports` ใช้ร่วมทุกเวอร์ชัน และ `download_failures.csv` กับ
+`unknown_replicons.csv` ไม่มี suffix v3 จะทับของ v2 · baseline 8 ไฟล์ยังรับ
+`--config` ไม่ได้ · tools-baseline ยังเขียนทับ `baseline/results_mixed/`
