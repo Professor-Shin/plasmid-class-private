@@ -204,7 +204,7 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 ไม่ใช่ output ของเวอร์ชันไหน · `DATASET_OUT_DIR` **ว่างโดยตั้งใจเหมือน `META_DIR`**
 `resolve_dataset_dir` เติมให้จาก config · `DATASET_V2_DIR` ยังอยู่แต่ไม่มีใครใช้แล้ว
 หลัง 09 เลิกส่งให้ audit
-**แก้ล่าสุด** `@HASH@` 2026-12-20 — เพิ่ม `DATASET_OUT_DIR` (ว่าง) คู่กับ `META_DIR`
+**แก้ล่าสุด** `d8141d7` 2026-12-20 — เพิ่ม `DATASET_OUT_DIR` (ว่าง) คู่กับ `META_DIR`
 เพื่อให้ audit ของ 09 ตรวจชุดที่ build จริง ไม่ใช่ `DATASET_V2_DIR` ที่ตายตัว
 
 ### `server/lib.sh`
@@ -224,7 +224,7 @@ singularity รองรับแค่ platon กับ mob_recon · **`resolve
 ถ้า `META_DIR` ที่ตั้งมาไม่ตรงกับ config** ไม่ได้แค่เตือน · `resolve_dataset_dir`
 มีข้อจำกัดและพฤติกรรมเหมือนกันทุกข้อ และอ่านคีย์เดียวกับที่
 `step07_fragments.py:153` ใช้เลือกโฟลเดอร์ปลายทาง จึงขยับตาม config เสมอ
-**แก้ล่าสุด** `@HASH@` 2026-12-20 — เพิ่ม `resolve_dataset_dir` เพราะ 09 ส่ง
+**แก้ล่าสุด** `d8141d7` 2026-12-20 — เพิ่ม `resolve_dataset_dir` เพราะ 09 ส่ง
 `$DATASET_V2_DIR` ให้ audit ตายตัว พอ config ขยับไป v3 audit จะไปตรวจชุดเก่าแล้วบอกว่าผ่าน
 
 ### `server/00_setup_envs.sh`
@@ -328,7 +328,7 @@ resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · 
 **สองค่านี้ไม่ตรงกัน** · **รัน PREP ซ้ำหลัง MERGE จะสร้าง `replicons.csv` ใหม่ทับผลที่
 เปลี่ยนป้ายแล้ว** · ต้องมี `gtdb_markers.hmm` ก่อน · `$META` มาจาก config แล้ว
 ไม่ฮาร์ดโค้ด เปลี่ยน `DATASET_CONFIG` คือเปลี่ยนชุดที่ถูก QC และถูกเขียนทับ
-**แก้ล่าสุด** `@HASH@` 2026-12-20 — เลิกฮาร์ดโค้ด `META=data/metadata` มาเรียก
+**แก้ล่าสุด** `d8141d7` 2026-12-20 — เลิกฮาร์ดโค้ด `META=data/metadata` มาเรียก
 `resolve_meta_dir` แทน เพราะ MERGE ของ v3 จะไป QC แล้วเขียนทับ `replicons.csv`
 ของ v2 ส่วน v3 ไม่ได้ QC เลย โดยไม่มี error
 
@@ -343,7 +343,7 @@ resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · 
 ของตารางที่ยังไม่ผ่าน QC (สคริปต์ไม่เช็กให้) · ครบทุก shard ก่อนค่อย `sbatch 09` ·
 **cache ไม่ข้ามเวอร์ชัน** v3 ใช้ `data/metadata_v3` จึง sketch ใหม่หมด ของที่ cache ไว้
 ใน `data/metadata` ของ v2 ไม่ถูกใช้ต่อ แม้ replicon จะซ้ำกันก็ตาม
-**แก้ล่าสุด** `@HASH@` 2026-12-20 — เรียก `resolve_meta_dir` เพื่อให้บรรทัดตรวจท้ายไฟล์
+**แก้ล่าสุด** `d8141d7` 2026-12-20 — เรียก `resolve_meta_dir` เพื่อให้บรรทัดตรวจท้ายไฟล์
 พิมพ์ path ของเวอร์ชันที่รันจริง ตัวงานเองอ่าน config อยู่แล้วจึงไม่ต้องแก้
 
 ### `server/09_cluster_build.sh`
@@ -359,7 +359,7 @@ resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · 
 `stratify_by: [genus, size]` ยังไม่ถูก implement ใน `step06_split.py` gate TVD
 จึงคาดว่าจะตก ต้องรันด้วย `AUDIT_WARN_ONLY=1` แล้วอ่านตัวเลขเอง ·
 **`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก** อย่าเอา exit code ไปสรุปว่าผ่าน
-**แก้ล่าสุด** `@HASH@` 2026-12-20 — เลิกส่ง `$DATASET_V2_DIR` กับ
+**แก้ล่าสุด** `d8141d7` 2026-12-20 — เลิกส่ง `$DATASET_V2_DIR` กับ
 `data/metadata/replicons.csv` ตายตัวให้ audit มาใช้ `resolve_dataset_dir` กับ
 `resolve_meta_dir` แทน เพราะพอ config ขยับไป v3 build เขียน `dataset_v3`
 แต่ audit ไปตรวจ `dataset_v2` ของเดิมแล้วรายงานว่าผ่าน
