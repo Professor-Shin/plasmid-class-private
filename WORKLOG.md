@@ -307,3 +307,54 @@ default `config_v2.yaml` ให้ แล้วทุกอย่างหลั
 `08 08b 09` กับ `01 04 05 23` ยังฮาร์ดโค้ด `data/metadata` ต้องแก้ก่อนรันขั้นถัดไป
 ซึ่งตอนนี้อันตรายกว่าเดิม เพราะ `DATASET_CONFIG` ชี้ v3 แล้วแต่สคริปต์พวกนั้น
 จะยังไปอ่านเขียน metadata ของ v2 เงียบ ๆ · `reports_dir` ยังใช้ร่วมกัน
+
+---
+
+## 2026-12-20 · ปลดฮาร์ดโค้ด v1/v2 ออกจาก 08 08b 09 ก่อน v3 เดินต่อ
+
+**ทำอะไร** ระหว่างรอ 07 โหลด FASTA ของ v3 แก้สามสคริปต์ถัดไปให้อ่าน path จาก
+`$DATASET_CONFIG` แทนที่จะเขียน `data/metadata` กับ `$DATASET_V2_DIR` ตายตัว ·
+เพิ่ม `resolve_dataset_dir` ใน `lib.sh` คู่กับ `resolve_meta_dir` ที่มีอยู่แล้ว ·
+เพิ่ม `DATASET_OUT_DIR` (ว่าง) ใน `env.sh` · commit `d8141d7` `d97c6fe`
+
+**ผล** [วัด จาก `source server/lib.sh` แล้วเรียกฟังก์ชันตรง ๆ กับทั้งสาม config]
+
+| config | `META_DIR` | `DATASET_OUT_DIR` |
+|---|---|---|
+| `config.yaml` | `data/metadata` | `data/dataset_mixed` |
+| `config_v2.yaml` | `data/metadata` | `data/dataset_v2` |
+| `config_v3.yaml` | `data/metadata_v3` | `data/dataset_v3` |
+
+v1 กับ v2 ไม่ขยับ · guard ทำงาน: ตั้ง `DATASET_OUT_DIR=/wrong/path` แล้วเรียกกับ
+`config_v3.yaml` ได้ exit 1 พร้อมข้อความบอกว่าค่าไหนไม่ตรงกับอะไร [วัด] ·
+`bash -n` ผ่านทั้งห้าไฟล์ [วัด]
+
+**ทำไม** `env.local.sh` บนเซิร์ฟเวอร์ตั้ง `DATASET_CONFIG=config_v3.yaml` ไปแล้ว
+ตั้งแต่รอบที่ 07 รันผิดเวอร์ชัน ซึ่งทำให้สองจุดนี้เปลี่ยนจาก "ล้าสมัย" เป็น
+"พังเงียบ" ทันที:
+
+- `08_label_qc.sh:43` `export META=".../data/metadata"` — บรรทัดที่รัน step03 ใช้
+  `$DATASET_CONFIG` ถูกต้องอยู่แล้ว แต่ branch `MERGE` ใช้ `$META` จึงจะไป QC
+  `replicons.csv` **ของ v2** แล้ว `cp -n` ทับของ v2 ส่วน v3 ไม่ได้ QC เลย ไม่มี error
+- `09_cluster_build.sh:63-64` `--dataset-dir "$DATASET_V2_DIR"` — `--steps 4 5 6 7`
+  เขียนลง `dataset_v3` ถูกต้องผ่าน `output_dir_key` แต่ audit จะไปตรวจ `dataset_v2`
+  ของเดิมแล้วรายงาน gate ของชุดที่เพิ่งถูกแทนที่ ซึ่งเป็นกับดักเดียวกับที่คอมเมนต์
+  ในไฟล์เขียนเตือนตัวเองไว้ตอนขยับจาก v1 ไป v2
+
+เลือกให้ `resolve_dataset_dir` อ่าน `paths[fragments.output_dir_key]` ซึ่งเป็น
+**คีย์เดียวกับที่ `step07_fragments.py:153` ใช้เลือกโฟลเดอร์ปลายทาง** แทนที่จะเพิ่ม
+`DATASET_V3_DIR` ใน `env.sh` เพราะตัวหลังสร้างค่าที่ต้องขยับตามอีกค่าหนึ่งด้วยมือ
+ซึ่งคือต้นเหตุของบั๊กนี้ตั้งแต่แรก · ทำให้ audit หลุดจาก build ไม่ได้อีกตามนิยาม
+
+`08b_sketch.sh` ตัวงานจริงอ่าน config อยู่แล้ว (`_sketch_prepass.py:94`
+`path_for(cfg,"metadata_dir")`) ผิดแค่บรรทัด `echo` ที่บอกวิธีตรวจ แก้ให้พิมพ์
+`$META_DIR` · ระหว่างแก้พบว่า **sketch cache ไม่ข้ามเวอร์ชัน** v3 เขียนลง
+`metadata_v3` จึงต้อง sketch ใหม่หมด ของเดิมใน `data/metadata` ไม่ถูกใช้ต่อ
+แม้ replicon จะซ้ำกัน — ยังไม่ได้ตัดสินว่าจะ symlink หรือปล่อย
+
+**ค้าง** ยังไม่ `git pull` บนเซิร์ฟเวอร์ (07 กำลังรันอยู่ใน tmux ไม่อยากแตะ) ·
+`01 04 05 23` ยังฮาร์ดโค้ด `data/metadata` แต่สามตัวแรกอ่านพูลร่วมซึ่งถูกต้องแล้ว
+ส่วน `23_plasme_pc.sh:35` ชี้ `replicons_split_v2.csv` ตรง ๆ ยังไม่แก้ ·
+`reports_dir` ยังใช้ร่วมทุกเวอร์ชัน `download_failures.csv` กับ
+`unknown_replicons.csv` ไม่มี suffix จะทับของ v2 · ยังไม่รู้ว่า 08 กับ 09 จะใช้
+เวลาเท่าไหร่ที่ 34,298 assembly ต้องถอดจาก log ของรอบ v2 ก่อน
