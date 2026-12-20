@@ -40,7 +40,11 @@ source server/lib.sh
 
 cuaim_modules
 cuaim_activate "$ENV_ML"
-export META="$PROJECT/dataset pipeline1/data/metadata"
+# META มาจาก paths.metadata_dir ของ $DATASET_CONFIG ไม่ฮาร์ดโค้ดแล้ว - เดิมบรรทัด
+# นี้เป็น data/metadata ตรง ๆ ซึ่งแปลว่า MERGE ของ v3 จะไป QC แล้วเขียนทับ
+# replicons.csv ของ v2 ส่วน v3 ไม่ได้ QC เลย โดยไม่มี error
+resolve_meta_dir
+export META="$META_DIR"
 
 if [[ -n "${MERGE:-}" ]]; then
   banner "08 merge core-gene QC + apply labels"

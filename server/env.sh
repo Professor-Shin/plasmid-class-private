@@ -195,7 +195,12 @@ export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
 # ชุด v2 เขียนแยกโฟลเดอร์ (config_v2.yaml: output_dir_key = dataset_v2_dir)
 # DATASET_DIR ด้านบนยังชี้ชุด v1 (dataset_mixed) ไว้ให้ 11-18/20-22 ใช้ต่อ ห้ามทับ
 : "${DATASET_V2_DIR:=$PROJECT/dataset pipeline1/data/dataset_v2}"
+# ชุดที่ build ปัจจุบันเขียนออกมา ว่างโดยตั้งใจ: resolve_dataset_dir อ่าน
+# paths[fragments.output_dir_key] ของ $DATASET_CONFIG มาตั้งให้ ตั้งทับได้
+# แต่ถ้าไม่ตรงกับ config จะหยุด
+: "${DATASET_OUT_DIR:=}"
 
 export SOURCE_SNAPSHOT REPORTS_CACHE DATASET_CONFIG META_DIR POOL_DIR TARGET_ASSEMBLIES \
        MAX_PER_SPECIES SELECT_SEED DL_WORKERS GTDB_MARKERS CORE_GENE_MIN \
-       CHROMID_POLICY N_SHARDS FRAG_CAP MIN_TEST_PLASMID_REPLICONS DATASET_V2_DIR
+       CHROMID_POLICY N_SHARDS FRAG_CAP MIN_TEST_PLASMID_REPLICONS DATASET_V2_DIR \
+       DATASET_OUT_DIR

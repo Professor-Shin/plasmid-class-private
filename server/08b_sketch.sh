@@ -34,6 +34,9 @@ S="${SLURM_ARRAY_TASK_ID:-1}"
 banner "08b sketch prepass  (shard ${S}/${N}, config=${DATASET_CONFIG})"
 cuaim_modules
 cuaim_activate "$ENV_ML"
+# _sketch_prepass.py อ่าน metadata_dir จาก config อยู่แล้ว เรียกตรงนี้เพื่อให้
+# บรรทัดตรวจท้ายไฟล์พิมพ์ path ของเวอร์ชันที่รันจริง ไม่ใช่ data/metadata ตายตัว
+resolve_meta_dir
 
 srun python -u server/_sketch_prepass.py \
     --config "$PROJECT/dataset pipeline1/$DATASET_CONFIG" \
@@ -42,4 +45,4 @@ srun python -u server/_sketch_prepass.py \
 
 banner "08b shard ${S} เสร็จ"
 echo "ครบทุก shard แล้วค่อย sbatch server/09_cluster_build.sh"
-echo "ตรวจก่อนว่าครบ: ls \"\$PROJECT/dataset pipeline1/data/metadata/\"sketch_cache_k*_s*/ | wc -l"
+echo "ตรวจก่อนว่าครบ: ls \"$META_DIR/\"sketch_cache_k*_s*/ | wc -l"

@@ -82,6 +82,40 @@ PYEOF
   echo "  config| $DATASET_CONFIG"
 }
 
+# ชุดข้อมูลที่ build เขียนออกมาก็เป็นของ config เหมือนกัน step07 ใช้
+# paths[fragments.output_dir_key] (step07_fragments.py:153) แต่ 09 เคยส่ง
+# $DATASET_V2_DIR ที่ฮาร์ดโค้ดไว้ให้ audit พอ DATASET_CONFIG ขยับไป v3 การ build
+# จะเขียนลง dataset_v3 ส่วน audit ไปตรวจ dataset_v2 ของเดิมแล้วรายงานว่าผ่าน
+# ตัวนี้อ่านคีย์เดียวกับที่ step07 ใช้ มาตั้งให้ $DATASET_OUT_DIR
+#
+# ตั้ง DATASET_OUT_DIR มาเองได้ แต่ถ้าไม่ตรงกับ config จะหยุด ด้วยเหตุผลเดียวกับ
+# resolve_meta_dir - audit ที่ตรวจผิดชุดคือความผิดพลาดที่อ่านจากผลลัพธ์ไม่ออก
+# ต้องเรียกหลัง cuaim_activate เพราะใช้ pyyaml
+resolve_dataset_dir() {
+  local cfg="$PROJECT/dataset pipeline1/$DATASET_CONFIG"
+  [[ -r "$cfg" ]] || { echo "FATAL: อ่าน config ไม่ได้: $cfg" >&2; return 1; }
+  local rel
+  rel="$(python - "$cfg" <<'PYEOF'
+import sys, yaml
+cfg = yaml.safe_load(open(sys.argv[1], encoding="utf-8")) or {}
+key = (cfg.get("fragments") or {}).get("output_dir_key", "dataset_dir")
+print(cfg["paths"][key])
+PYEOF
+)" || { echo "FATAL: อ่าน paths[fragments.output_dir_key] จาก $cfg ไม่ได้" >&2; return 1; }
+  local want="$PROJECT/dataset pipeline1/$rel"
+  if [[ -z "${DATASET_OUT_DIR:-}" ]]; then
+    DATASET_OUT_DIR="$want"
+  elif [[ "$DATASET_OUT_DIR" != "$want" ]]; then
+    echo "FATAL: DATASET_OUT_DIR ไม่ตรงกับ fragments.output_dir_key ของ $DATASET_CONFIG" >&2
+    echo "       DATASET_OUT_DIR = $DATASET_OUT_DIR" >&2
+    echo "       config          = $want" >&2
+    echo "       แก้อย่างใดอย่างหนึ่งให้ตรงกัน แล้วรันใหม่" >&2
+    return 1
+  fi
+  export DATASET_OUT_DIR
+  echo "  data  | $DATASET_OUT_DIR"
+}
+
 # Run one of the external tools under whichever runtime env.sh selects, so that
 # falling back from bioconda to a Singularity image is a one-variable change.
 #   run_tool platon <args...>   |   run_tool mob_recon <args...>

@@ -49,6 +49,8 @@ source server/lib.sh
 banner "09 cluster / split / fragment"
 cuaim_modules
 cuaim_activate "$ENV_ML"
+resolve_meta_dir
+resolve_dataset_dir
 
 cd "$PROJECT/dataset pipeline1"
 srun python -u run_pipeline.py --config "$DATASET_CONFIG" --steps 4 5 6 7
@@ -56,12 +58,14 @@ cd "$PROJECT"
 
 banner "09 audit gates"
 set +e
-# $DATASET_DIR is v1's data/dataset_mixed and 11-18/20-22 still read it. Auditing
-# that path here would have reported gates for the dataset this build replaces,
-# while the build's own output sat unexamined in data/dataset_v2.
+# ตรวจชุดที่ build นี้เพิ่งเขียน ไม่ใช่ path ตายตัว: $DATASET_DIR คือ v1
+# (dataset_mixed) ที่ 11-18/20-22 ยังอ่านอยู่ ส่วน $DATASET_V2_DIR ที่เคยอยู่ตรงนี้
+# ผิดทันทีที่ DATASET_CONFIG ขยับไป v3 - build เขียน dataset_v3 แต่ audit ไปตรวจ
+# dataset_v2 ของเดิมแล้วรายงานว่าผ่าน resolve_dataset_dir อ่านคีย์เดียวกับที่
+# step07 ใช้ จึงขยับตาม config เสมอ
 srun python -u server/_audit_gates.py \
-    --dataset-dir "$DATASET_V2_DIR" \
-    --replicons "$PROJECT/dataset pipeline1/data/metadata/replicons.csv" \
+    --dataset-dir "$DATASET_OUT_DIR" \
+    --replicons "$META_DIR/replicons.csv" \
     --min-test-plasmid-replicons "${MIN_TEST_PLASMID_REPLICONS:-300}" \
     ${AUDIT_WARN_ONLY:+--warn-only}
 rc=$?

@@ -201,9 +201,11 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 มีบล็อก `selection:`** `06_select.sh` จะใช้ค่าจาก config แทน · `META_DIR` **default
 เป็นค่าว่างโดยตั้งใจ** `resolve_meta_dir` เติมให้จาก config ตั้งเองได้แต่ต้องตรงกัน
 ไม่งั้นสคริปต์หยุด · `POOL_DIR` ชี้ `data/metadata` เสมอ เป็นพูลร่วมทุกเวอร์ชัน
-ไม่ใช่ output ของเวอร์ชันไหน
-**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — เพิ่ม `META_DIR` (ว่าง) กับ `POOL_DIR` เพื่อให้ v3
-เขียน metadata แยกได้โดยไม่ต้องก๊อปพูลตามไปด้วย
+ไม่ใช่ output ของเวอร์ชันไหน · `DATASET_OUT_DIR` **ว่างโดยตั้งใจเหมือน `META_DIR`**
+`resolve_dataset_dir` เติมให้จาก config · `DATASET_V2_DIR` ยังอยู่แต่ไม่มีใครใช้แล้ว
+หลัง 09 เลิกส่งให้ audit
+**แก้ล่าสุด** `@HASH@` 2026-12-20 — เพิ่ม `DATASET_OUT_DIR` (ว่าง) คู่กับ `META_DIR`
+เพื่อให้ audit ของ 09 ตรวจชุดที่ build จริง ไม่ใช่ `DATASET_V2_DIR` ที่ตายตัว
 
 ### `server/lib.sh`
 **ทำอะไร** ฟังก์ชันช่วยที่ job script ทุกตัว source ต่อจาก env.sh
@@ -211,16 +213,19 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 `cuaim_activate <prefix>` เปิด env ด้วย path เต็ม · `run_tool` เลือก conda/singularity ·
 `timed_tool` ห่อด้วย `_timed_run.py` เก็บ wall/CPU/RSS · `shard_for_task` แปลง
 array index เป็นบรรทัดของ manifest · `resolve_meta_dir` อ่าน `paths.metadata_dir`
-จาก `$DATASET_CONFIG` ด้วย pyyaml แล้วตั้ง/ตรวจ `$META_DIR`
+จาก `$DATASET_CONFIG` ด้วย pyyaml แล้วตั้ง/ตรวจ `$META_DIR` · `resolve_dataset_dir`
+ทำแบบเดียวกันกับ `paths[fragments.output_dir_key]` แล้วตั้ง/ตรวจ `$DATASET_OUT_DIR`
 **Slurm** ไม่ใช่ sbatch
 **ต้องระวัง** ทุก job ต้องเรียก `cuaim_modules` เอง batch job ไม่รับโมดูลจากเทอร์มินัล
 ที่ submit · `shard_for_task` ล้มถ้าไม่มี `manifest.csv` (ต้องรัน 10 ก่อน) ·
 singularity รองรับแค่ platon กับ mob_recon · **`resolve_meta_dir` ต้องเรียกหลัง
 `cuaim_activate`** เพราะใช้ pyyaml ของ env ไม่ใช่ `python3` เปล่าของ login node ·
 มันตั้ง `META_DIR` จาก `paths.metadata_dir` ของ `$DATASET_CONFIG` และ **`return 1`
-ถ้า `META_DIR` ที่ตั้งมาไม่ตรงกับ config** ไม่ได้แค่เตือน
-**แก้ล่าสุด** `3a4e1fa` 2026-12-20 — เพิ่ม `resolve_meta_dir` เพราะ 06 กับ 07 ฮาร์ดโค้ด
-`data/metadata` ไว้ ซึ่งชี้คนละที่กับ config ได้โดยไม่มีใครรู้
+ถ้า `META_DIR` ที่ตั้งมาไม่ตรงกับ config** ไม่ได้แค่เตือน · `resolve_dataset_dir`
+มีข้อจำกัดและพฤติกรรมเหมือนกันทุกข้อ และอ่านคีย์เดียวกับที่
+`step07_fragments.py:153` ใช้เลือกโฟลเดอร์ปลายทาง จึงขยับตาม config เสมอ
+**แก้ล่าสุด** `@HASH@` 2026-12-20 — เพิ่ม `resolve_dataset_dir` เพราะ 09 ส่ง
+`$DATASET_V2_DIR` ให้ audit ตายตัว พอ config ขยับไป v3 audit จะไปตรวจชุดเก่าแล้วบอกว่าผ่าน
 
 ### `server/00_setup_envs.sh`
 **ทำอะไร** ตั้งค่าครั้งเดียว: สร้าง conda env 5 ตัว โหลด DB ของ 4 เครื่องมือ และ cache น้ำหนัก ESM-2
@@ -312,7 +317,8 @@ resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · 
 ### `server/08_label_qc.sh`
 **ทำอะไร** ตรวจป้าย replicon ด้วยกฎ core-gene (prodigal + hmmsearch กับ GTDB marker)
 แล้วเปลี่ยนป้าย plasmid ที่มี core gene ≥ `CORE_GENE_MIN` เป็น chromid
-**ทำงานยังไง** สามโหมดในสคริปต์เดียว เช็กตามลำดับ `MERGE` → `PREP` → array task ·
+**ทำงานยังไง** `resolve_meta_dir` ตั้ง `$META` จาก config · สามโหมดในสคริปต์เดียว
+เช็กตามลำดับ `MERGE` → `PREP` → array task ·
 `PREP=1` รัน step03 สร้าง `replicons.csv` · array task ทำ QC หนึ่ง shard ·
 `MERGE=1` สำรอง `replicons.pre_qc.csv` (`cp -n`) แล้ว **เขียนทับ** `replicons.csv`
 ตาม `CHROMID_POLICY` (default `separate`)
@@ -320,34 +326,43 @@ resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · 
 **ต้องระวัง** ลำดับ 07 → PREP → array → MERGE และต้องรอ array จบครบก่อน MERGE ·
 `N_SHARDS` ต้องเท่ากับขนาด array — default ใน env.sh คือ 8 แต่ header แนะนำ 200
 **สองค่านี้ไม่ตรงกัน** · **รัน PREP ซ้ำหลัง MERGE จะสร้าง `replicons.csv` ใหม่ทับผลที่
-เปลี่ยนป้ายแล้ว** · ต้องมี `gtdb_markers.hmm` ก่อน
-**แก้ล่าสุด** `4152576` 2026-12-13 — ลดจาก 8 cpu/16G เหลือ 1 cpu/4G เพราะวัดแล้วใช้จริง
-เฉลี่ย 1.11 คอร์จาก 8 ที่จอง (ประสิทธิภาพ 13.9%)
+เปลี่ยนป้ายแล้ว** · ต้องมี `gtdb_markers.hmm` ก่อน · `$META` มาจาก config แล้ว
+ไม่ฮาร์ดโค้ด เปลี่ยน `DATASET_CONFIG` คือเปลี่ยนชุดที่ถูก QC และถูกเขียนทับ
+**แก้ล่าสุด** `@HASH@` 2026-12-20 — เลิกฮาร์ดโค้ด `META=data/metadata` มาเรียก
+`resolve_meta_dir` แทน เพราะ MERGE ของ v3 จะไป QC แล้วเขียนทับ `replicons.csv`
+ของ v2 ส่วน v3 ไม่ได้ QC เลย โดยไม่มี error
 
 ### `server/08b_sketch.sh`
 **ทำอะไร** ทำ MinHash sketch ของ replicon ล่วงหน้าแบบขนาน เพื่อให้ step05 ใน 09 ไม่ต้อง sketch เอง
 **ทำงานยังไง** `srun python _sketch_prepass.py --config ... --shard $SLURM_ARRAY_TASK_ID
 --n-shards ${N_SKETCH_SHARDS:-20} --flush-every ${SKETCH_FLUSH_EVERY:-2000}`
-เขียน chunk ลง `data/metadata/sketch_cache_k*_s*/`
+เขียน chunk ลง `<metadata_dir>/sketch_cache_k*_s*/` ตาม config (v3 = `data/metadata_v3`)
 **Slurm** cpu / cpu40h / 1 cpu / 8G / 06:00:00 / array ไม่มีใน header (ตัวอย่าง `--array=1-20%10`)
 **ต้องระวัง** **ไม่ใส่ `--array` จะรันแค่ shard 1 แล้วจบเงียบ ๆ** · `N_SKETCH_SHARDS`
 ต้องเท่าขนาด array · อ่าน `replicons.csv` จึงควรรันหลัง 08 MERGE ไม่งั้นได้ sketch
-ของตารางที่ยังไม่ผ่าน QC (สคริปต์ไม่เช็กให้) · ครบทุก shard ก่อนค่อย `sbatch 09`
-**แก้ล่าสุด** `4152576` 2026-12-13 — ไฟล์ใหม่ แยก sketching ออกมาเพราะ step05 เดิมเขียน
-cache หลังลูปจบทั้งหมด งาน 9 ชม. จึงหายเกลี้ยงเมื่อโดน time limit ตัด
+ของตารางที่ยังไม่ผ่าน QC (สคริปต์ไม่เช็กให้) · ครบทุก shard ก่อนค่อย `sbatch 09` ·
+**cache ไม่ข้ามเวอร์ชัน** v3 ใช้ `data/metadata_v3` จึง sketch ใหม่หมด ของที่ cache ไว้
+ใน `data/metadata` ของ v2 ไม่ถูกใช้ต่อ แม้ replicon จะซ้ำกันก็ตาม
+**แก้ล่าสุด** `@HASH@` 2026-12-20 — เรียก `resolve_meta_dir` เพื่อให้บรรทัดตรวจท้ายไฟล์
+พิมพ์ path ของเวอร์ชันที่รันจริง ตัวงานเองอ่าน config อยู่แล้วจึงไม่ต้องแก้
 
 ### `server/09_cluster_build.sh`
 **ทำอะไร** สร้างชุดข้อมูล: cluster → split → fragment (step 4–7) แล้วรัน audit gates
-**ทำงานยังไง** `run_pipeline.py --steps 4 5 6 7` แล้ว `_audit_gates.py
---dataset-dir "$DATASET_V2_DIR" --min-test-plasmid-replicons ${MIN_TEST_PLASMID_REPLICONS:-300}` ·
+**ทำงานยังไง** `resolve_meta_dir` + `resolve_dataset_dir` แล้ว
+`run_pipeline.py --steps 4 5 6 7` แล้ว `_audit_gates.py --dataset-dir "$DATASET_OUT_DIR"
+--replicons "$META_DIR/replicons.csv" --min-test-plasmid-replicons ${MIN_TEST_PLASMID_REPLICONS:-300}` ·
 `AUDIT_WARN_ONLY=1` เพิ่ม `--warn-only`
 **Slurm** cpu / cpu40h / 4 cpu / 128G / 24:00:00
-**ต้องระวัง** ลำดับ 07 → 08 ครบสามโหมด → 08b ครบ → 09 · ผลลง `$DATASET_V2_DIR`
-ไม่ใช่ `$DATASET_DIR` · ที่ N เล็ก gate `MIN_TEST_PLASMID_REPLICONS` (300) จะไม่ผ่าน
-(เริ่มผ่านที่ N ~3,500–4,000) · **`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก**
-อย่าเอา exit code ไปสรุปว่าผ่าน
-**แก้ล่าสุด** `4152576` 2026-12-13 — ลดคอร์ 16→4 เพราะใช้จริงเฉลี่ย 0.90 คอร์
-เพิ่ม RAM 64G→128G และเวลา 12→24 ชม. เผื่อสเกลเต็ม
+**ต้องระวัง** ลำดับ 07 → 08 ครบสามโหมด → 08b ครบ → 09 · ผลลง `$DATASET_OUT_DIR`
+ซึ่งมาจาก config ไม่ใช่ `$DATASET_DIR` (v1) · ที่ N เล็ก gate
+`MIN_TEST_PLASMID_REPLICONS` (300) จะไม่ผ่าน (เริ่มผ่านที่ N ~3,500–4,000) ·
+`stratify_by: [genus, size]` ยังไม่ถูก implement ใน `step06_split.py` gate TVD
+จึงคาดว่าจะตก ต้องรันด้วย `AUDIT_WARN_ONLY=1` แล้วอ่านตัวเลขเอง ·
+**`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก** อย่าเอา exit code ไปสรุปว่าผ่าน
+**แก้ล่าสุด** `@HASH@` 2026-12-20 — เลิกส่ง `$DATASET_V2_DIR` กับ
+`data/metadata/replicons.csv` ตายตัวให้ audit มาใช้ `resolve_dataset_dir` กับ
+`resolve_meta_dir` แทน เพราะพอ config ขยับไป v3 build เขียน `dataset_v3`
+แต่ audit ไปตรวจ `dataset_v2` ของเดิมแล้วรายงานว่าผ่าน
 
 ### `server/10_shard.sh`
 **ทำอะไร** แบ่ง test split เป็น FASTA หนึ่งไฟล์ต่อหนึ่ง assembly ให้ 4 เครื่องมือสำเร็จรูป
@@ -522,7 +537,8 @@ sha256 ไม่ข้าม split · genus TVD(train,test) < `--max-genus-tvd` 
 replicon เดียวไม่เกิน 5% ของ positive ใน test · positive ที่มี host chromosome ใน
 split เดียวกัน ≥ 0.90 · positive rate ≥ 0.10
 **ต้องระวัง** **`--replicons` ไม่มีผลกับ gate ข้อไหนเลย** — `reps` ถูกส่งเข้า
-`build_gates` แล้วไม่ถูกใช้ในฟังก์ชัน · default `--dataset-dir` ชี้ v1 (09 ส่งให้ชัดเจนแล้ว) ·
+`build_gates` แล้วไม่ถูกใช้ในฟังก์ชัน · default `--dataset-dir` ชี้ v1 แต่ 09 ส่ง
+`$DATASET_OUT_DIR` ที่อ่านจาก config ให้เสมอ ·
 gate ถูกข้ามเงียบ ๆ ถ้า CSV ขาดคอลัมน์ จำนวน gate ที่รายงานจึงไม่คงที่ ·
 **`--warn-only` บังคับ exit 0 ตลอด** อย่าเอา exit code ไปสรุปว่าผ่าน
 **แก้ล่าสุด** `6a3d36a` 2026-12-09 — ตัดสินทิศ GC เทียบกับ train และหยุดให้ 09 อ้างว่า
