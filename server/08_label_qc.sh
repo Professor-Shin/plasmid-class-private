@@ -8,7 +8,7 @@
 #SBATCH --mem=16G
 #SBATCH --time=24:00:00
 #
-#   PREP=1 sbatch --cpus-per-task=1 --mem=4G --time=08:00:00 \
+#   PREP=1 sbatch --cpus-per-task=13 --mem=8G --time=04:00:00 \
 #       server/08_label_qc.sh                                  # step03 ครั้งเดียว ต้องทำก่อน
 #   N_SHARDS=39 SHARDS_PER_TASK=13 sbatch --array=1-3 \
 #       server/08_label_qc.sh                                  # ตรวจ (ดูเพดานด้านล่าง)
@@ -33,7 +33,8 @@
 # --cpu 13 เพราะวัดแล้วมันใช้ได้ไม่เกิน 1.11 คอร์ (ดูย่อหน้าถัดไป)
 # --mem=16G: MaxRSS ที่วัดได้ 173-228 MB ต่อ shard x 13 = ~3 GB ที่เหลือเผื่อ
 # --time=24:00:00: 12 ชม. ที่ถอดไว้ x 2 เพดาน cpu40h คือ 4 วัน ยังขยายได้
-# PREP กับ MERGE เป็นงานเธรดเดียว ให้ override กลับเป็น 1 คอร์ตามบรรทัดบน
+# PREP ขนานได้แล้ว (step03 อ่าน SLURM_CPUS_PER_TASK เป็นจำนวน worker) จึงขอ 13 คอร์
+# เท่ากัน ส่วน MERGE ยังเป็นงานเธรดเดียว ให้ override กลับเป็น 1 คอร์ตามบรรทัดบน
 #
 # cpus-per-task=1 ไม่ใช่การประหยัดแบบขอไปที: วัดจาก array 431995 (2,994 assembly)
 # งานจอง 8 คอร์ต่อ shard แต่ใช้เฉลี่ย 1.11 คอร์ เพราะ prodigal เป็นเธรดเดียวโดย
@@ -113,7 +114,7 @@ if [[ -n "${PREP:-}" ]]; then
   banner "08 PREP - step03 parse replicons (ครั้งเดียว)"
   ( cd "$PROJECT/dataset pipeline1" && srun python -u run_pipeline.py --config "$DATASET_CONFIG" --steps 3 )
   echo "    replicons: $(( $(wc -l < "$META/replicons.csv") - 1 ))"
-  banner "08 PREP เสร็จ - ต่อด้วย sbatch --array=1-${N_SHARDS:-8}%5 server/08_label_qc.sh"
+  banner "08 PREP เสร็จ - ต่อด้วย N_SHARDS=39 SHARDS_PER_TASK=13 sbatch --array=1-3 server/08_label_qc.sh"
   exit 0
 fi
 

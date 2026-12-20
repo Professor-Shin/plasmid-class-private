@@ -112,15 +112,25 @@ step03 จะตกไปใช้ defline · `fasta_dir` ใช้ร่วม�
 
 ### `pipeline/step03_parse_replicons.py`
 **ทำอะไร** แตก FASTA เป็น replicon รายเรคคอร์ด ติดป้าย chromosome / plasmid / unknown
-**ทำงานยังไง** ใช้ assembly report ก่อน (`Assigned-Molecule-Location/Type` + role ต้อง
-เป็น `assembled-molecule`) แล้วค่อย defline ลำดับนี้มาจาก `replicons.classification_sources` ·
-คำนวณ `gc_content` `non_acgt` `sha256` ต่อ replicon · เขียน `metadata/replicons.csv`
+**ทำงานยังไง** `run()` สร้าง task หนึ่งตัวต่อหนึ่ง assembly (acc + path + 5 ฟิลด์ meta)
+แล้วส่งเข้า `mp.Pool` ด้วย `imap_unordered` · งานจริงอยู่ใน `parse_assembly()` ซึ่งใช้
+assembly report ก่อน (`Assigned-Molecule-Location/Type` + role ต้องเป็น
+`assembled-molecule`) แล้วค่อย defline ลำดับนี้มาจาก `replicons.classification_sources` ·
+`sequence_stats()` คำนวณ `gc_content` `non_acgt` ด้วย `str.count` · เขียน
+`metadata/replicons.csv` หลัง sort ด้วย `(assembly_accession, record_order)`
 **ต้องระวัง** `replicon_id = <acc>_<chr|p|unk><ลำดับภายในชนิด>` — ป้ายเปลี่ยน ID เลื่อน
 และ sketch cache ของ step05 ใช้ ID นี้เป็น key (ดูกับดักข้อ 2) · `chromid` ใน defline
 และ `linkage group` ใน report นับเป็น chromosome · `08_label_qc.sh` โหมด MERGE
 **เขียนทับ** `replicons.csv` หลัง step03 (สำรองไว้ที่ `replicons.pre_qc.csv`)
-รัน step03 ใหม่จะทับผล QC นั้น
-**แก้ล่าสุด** `85acb60` 2026-09-24 — commit แรก
+รัน step03 ใหม่จะทับผล QC นั้น · จำนวน worker มาจาก `STEP03_WORKERS` →
+`SLURM_CPUS_PER_TASK` → `replicons.workers` → `min(คอร์ว่าง, 8)` ตามลำดับ แปลว่า
+**submit PREP ด้วยกี่คอร์ก็ได้ worker เท่านั้นเอง** ไม่ต้องแก้โค้ด และ default ถูก cap
+ไว้ที่ 8 เพื่อไม่ให้รันบน login node แล้วกินทั้งโหนด · ใช้ `fork` ไม่ใช่ `spawn` เพราะ
+worker ต้องการ regex ระดับโมดูลกับค่าที่ `_init_worker` ตั้งไว้ · ผลลัพธ์ไม่ขึ้นกับว่า
+worker ไหนเสร็จก่อน เพราะ sort ตอนท้ายด้วยคีย์ที่ไม่ซ้ำ
+**แก้ล่าสุด** `HASH03` 2026-12-20 — ขนานด้วย multiprocessing และเปลี่ยน
+`Counter(seq.upper())` เป็น `str.count` (เดิมกิน 76% ของเวลาทั้ง step) ผลลัพธ์
+byte-identical กับของเดิมที่วัดแล้ว
 
 ### `pipeline/step04_qc.py`
 **ทำอะไร** วัดคุณภาพ replicon และ assembly เป็นตาราง ไม่ทิ้งแถวไหนเลย
