@@ -128,7 +128,7 @@ assembly report ก่อน (`Assigned-Molecule-Location/Type` + role ต้อ
 ไว้ที่ 8 เพื่อไม่ให้รันบน login node แล้วกินทั้งโหนด · ใช้ `fork` ไม่ใช่ `spawn` เพราะ
 worker ต้องการ regex ระดับโมดูลกับค่าที่ `_init_worker` ตั้งไว้ · ผลลัพธ์ไม่ขึ้นกับว่า
 worker ไหนเสร็จก่อน เพราะ sort ตอนท้ายด้วยคีย์ที่ไม่ซ้ำ
-**แก้ล่าสุด** `HASH03` 2026-12-20 — ขนานด้วย multiprocessing และเปลี่ยน
+**แก้ล่าสุด** `e0475e0` 2026-12-20 — ขนานด้วย multiprocessing และเปลี่ยน
 `Counter(seq.upper())` เป็น `str.count` (เดิมกิน 76% ของเวลาทั้ง step) ผลลัพธ์
 byte-identical กับของเดิมที่วัดแล้ว
 
