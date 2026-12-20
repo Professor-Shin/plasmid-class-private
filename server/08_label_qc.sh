@@ -4,13 +4,36 @@
 #SBATCH --error=server/logs/label-qc-%A_%a.err
 #SBATCH --partition=cpu
 #SBATCH --qos=cpu40h
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=4G
-#SBATCH --time=08:00:00
+#SBATCH --cpus-per-task=13
+#SBATCH --mem=16G
+#SBATCH --time=24:00:00
 #
-#   PREP=1 sbatch server/08_label_qc.sh                        # step03 ครั้งเดียว ต้องทำก่อน
-#   N_SHARDS=200 sbatch --array=1-200%40 server/08_label_qc.sh # ตรวจ (ต้องตรงกัน)
-#   MERGE=1 sbatch server/08_label_qc.sh                       # รวมผล + เปลี่ยนป้าย
+#   PREP=1 sbatch --cpus-per-task=1 --mem=4G --time=08:00:00 \
+#       server/08_label_qc.sh                                  # step03 ครั้งเดียว ต้องทำก่อน
+#   N_SHARDS=39 SHARDS_PER_TASK=13 sbatch --array=1-3 \
+#       server/08_label_qc.sh                                  # ตรวจ (ดูเพดานด้านล่าง)
+#   MERGE=1 sbatch --cpus-per-task=1 --mem=8G --time=08:00:00 \
+#       server/08_label_qc.sh                                  # รวมผล + เปลี่ยนป้าย
+#
+# เพดานจริงของคลัสเตอร์ ไม่ใช่การประมาณ [วัด 2026-12-20]:
+#   scontrol show partition cpu  -> QoS=limit_job_cpu
+#   sacctmgr show qos limit_job_cpu -> MaxSubmitPU=30  MaxJobsPU=3
+#   sacctmgr show qos cpu40h        -> MaxTRESPU=cpu=40,mem=1T
+#
+# แปลว่า submit ค้างได้ 30 job แต่ **รันพร้อมกันได้แค่ 3** และรวมกันไม่เกิน 40 คอร์
+# `--array=1-200%40` ที่เคยเขียนไว้ตรงนี้ถูกตีกลับทั้งก้อนด้วย QOSMaxSubmitJobPerUserLimit
+# และต่อให้ submit ผ่าน `%40` ก็ไม่มีผลเพราะรันได้ทีละ 3 อยู่ดี การขนานที่เกิน 3
+# จึงต้องเกิด **ข้างใน** จ็อบ: 3 job x 13 shard = 39 ขนาน ใต้เพดาน 40 คอร์พอดี
+#
+# ที่ 31,301 assembly (หักของที่มี .tbl แล้ว 2,994) งานรวม ~464 shard-ชม.
+# [ถอด จาก 44.35 shard-ชม. ของ v2 ที่ 2,994 asm] -> 39 ขนานคือ ~12 ชม.
+# ส่วน array 29 ตัวแบบเดิมที่รันได้ทีละ 3 คือ ~155 ชม. = 6.4 วัน
+#
+# --cpus-per-task=13 คู่กับ SHARDS_PER_TASK=13: shard ละ 1 คอร์ ไม่ใช่ hmmsearch
+# --cpu 13 เพราะวัดแล้วมันใช้ได้ไม่เกิน 1.11 คอร์ (ดูย่อหน้าถัดไป)
+# --mem=16G: MaxRSS ที่วัดได้ 173-228 MB ต่อ shard x 13 = ~3 GB ที่เหลือเผื่อ
+# --time=24:00:00: 12 ชม. ที่ถอดไว้ x 2 เพดาน cpu40h คือ 4 วัน ยังขยายได้
+# PREP กับ MERGE เป็นงานเธรดเดียว ให้ override กลับเป็น 1 คอร์ตามบรรทัดบน
 #
 # cpus-per-task=1 ไม่ใช่การประหยัดแบบขอไปที: วัดจาก array 431995 (2,994 assembly)
 # งานจอง 8 คอร์ต่อ shard แต่ใช้เฉลี่ย 1.11 คอร์ เพราะ prodigal เป็นเธรดเดียวโดย
@@ -98,14 +121,60 @@ fi
   echo "FATAL: ไม่มี $META/replicons.csv - รัน PREP=1 sbatch server/08_label_qc.sh ก่อน" >&2
   exit 1; }
 
-banner "08 core-gene QC  (shard ${SLURM_ARRAY_TASK_ID:-1}/${N_SHARDS:-8})"
+# array task หนึ่งตัวถือ shard ติดกันหนึ่งช่วง แล้วรันทั้งช่วงขนานกันเองด้วย xargs
+# เหตุผลอยู่หัวไฟล์: partition นี้รันได้ทีละ 3 job ขนาดของ array จึงเพิ่มความเร็วไม่ได้
+N="${N_SHARDS:-8}"
+SPT="${SHARDS_PER_TASK:-1}"
+T="${SLURM_ARRAY_TASK_ID:-1}"
+FIRST=$(( (T - 1) * SPT + 1 ))
+LAST=$(( T * SPT ))
+(( LAST > N )) && LAST=$N
 
-srun python -u server/_core_gene_qc.py \
-    --replicons "$META/replicons.csv" \
-    --download-status "$META/download_status.csv" \
-    --work "$PROJECT/dataset pipeline1/data/label_qc" \
-    --hmm "$GTDB_MARKERS/gtdb_markers.hmm" \
-    --cpus "${SLURM_CPUS_PER_TASK:-8}" \
-    --shard "${SLURM_ARRAY_TASK_ID:-1}" --n-shards "${N_SHARDS:-8}"
+if (( FIRST > N )); then
+  banner "08 task $T ไม่มี shard ให้ทำ (N_SHARDS=$N SHARDS_PER_TASK=$SPT) - ข้าม"
+  exit 0
+fi
 
-banner "08 shard เสร็จ - เมื่อครบทุก shard ให้รัน MERGE=1"
+NPAR=$(( LAST - FIRST + 1 ))
+banner "08 core-gene QC  task ${T}: shard ${FIRST}-${LAST} จาก ${N} (ขนาน ${NPAR})"
+echo "  cpus  | จอง ${SLURM_CPUS_PER_TASK:-?} · hmmsearch --cpu ${HMM_CPUS:-1} ต่อ shard"
+if (( NPAR > ${SLURM_CPUS_PER_TASK:-NPAR} )); then
+  echo "  WARN  | ขนาน $NPAR shard บน ${SLURM_CPUS_PER_TASK} คอร์ - จะแย่งคอร์กันเอง" >&2
+fi
+
+# ไม่ใช้ srun กับ shard ย่อย: srun step หนึ่งตัวจะขอ allocation ทั้งก้อนแล้ว step
+# ที่เหลือต้องรอคิวกันเอง ซึ่งทำให้การขนานในจ็อบหายไปทั้งหมด งานพวกนี้รันตรง ๆ
+# ใน batch step ได้เพราะคอร์ถูกจองมาแล้วด้วย --cpus-per-task
+SHARD_LOGDIR="$SERVER_LOGS/label-qc-${SLURM_ARRAY_JOB_ID:-${SLURM_JOB_ID:-local}}"
+mkdir -p "$SHARD_LOGDIR"
+echo "  log   | $SHARD_LOGDIR/shard-<n>.log  (tail -f ได้ระหว่างรัน)"
+
+run_shard() {
+  python -u server/_core_gene_qc.py \
+      --replicons "$META/replicons.csv" \
+      --download-status "$META/download_status.csv" \
+      --work "$PROJECT/dataset pipeline1/data/label_qc" \
+      --hmm "$GTDB_MARKERS/gtdb_markers.hmm" \
+      --cpus "${HMM_CPUS:-1}" \
+      --shard "$1" --n-shards "$N" \
+      > "$SHARD_LOGDIR/shard-$1.log" 2>&1
+}
+export -f run_shard
+export META PROJECT GTDB_MARKERS HMM_CPUS N SHARD_LOGDIR
+
+rc=0
+seq "$FIRST" "$LAST" | xargs -P "$NPAR" -I{} bash -c 'run_shard "$@"' _ {} || rc=$?
+
+echo
+for s in $(seq "$FIRST" "$LAST"); do
+  printf "  shard %-4s %s\n" "$s" "$(tail -n 1 "$SHARD_LOGDIR/shard-$s.log" 2>/dev/null)"
+done
+
+if (( rc != 0 )); then
+  echo >&2
+  echo "FATAL: มี shard ที่ล้ม (xargs rc=$rc) - ดู $SHARD_LOGDIR/shard-*.log" >&2
+  echo "       รัน task เดิมซ้ำได้เลย shard ที่เสร็จแล้วถูกข้ามด้วย .tbl ที่มีอยู่" >&2
+  exit 1
+fi
+
+banner "08 task ${T} (shard ${FIRST}-${LAST}) เสร็จ - ครบทุก task แล้วค่อยรัน MERGE=1"

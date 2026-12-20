@@ -187,6 +187,13 @@ export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
 # separate | plasmid | chromosome | exclude - รายงานทั้งสามแบบคือข้อเสนอในแผน
 : "${CHROMID_POLICY:=separate}"
 : "${N_SHARDS:=8}"
+# จำนวน shard ที่ array task หนึ่งตัวรันขนานกันเอง 1 = พฤติกรรมเดิม (task ละ shard)
+# partition cpu จำกัด 3 job ที่รันพร้อมกัน (QoS limit_job_cpu) การขนานที่เกิน 3
+# จึงต้องเกิดข้างในจ็อบ ไม่ใช่จากขนาด array
+: "${SHARDS_PER_TASK:=1}"
+# คอร์ที่ hmmsearch ได้ต่อหนึ่ง shard วัดแล้วมันใช้ได้ไม่เกิน ~1.1 คอร์
+# เพิ่มค่านี้คือจ่ายเปล่า ขนานด้วย SHARDS_PER_TASK แทน
+: "${HMM_CPUS:=1}"
 
 # --- fragment / audit (09_cluster_build.sh) ---
 : "${FRAG_CAP:=8}"                       # ต้องตรงกับ fragments.max_per_replicon
@@ -202,5 +209,5 @@ export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
 
 export SOURCE_SNAPSHOT REPORTS_CACHE DATASET_CONFIG META_DIR POOL_DIR TARGET_ASSEMBLIES \
        MAX_PER_SPECIES SELECT_SEED DL_WORKERS GTDB_MARKERS CORE_GENE_MIN \
-       CHROMID_POLICY N_SHARDS FRAG_CAP MIN_TEST_PLASMID_REPLICONS DATASET_V2_DIR \
+       CHROMID_POLICY N_SHARDS SHARDS_PER_TASK HMM_CPUS FRAG_CAP MIN_TEST_PLASMID_REPLICONS DATASET_V2_DIR \
        DATASET_OUT_DIR

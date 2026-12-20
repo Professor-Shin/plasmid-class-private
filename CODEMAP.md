@@ -199,13 +199,16 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 ล็อก v1 ไว้ สาย v2/v3 ต้องใช้ `DATASET_V2_DIR` · `TARGET_ASSEMBLIES` default 1000
 ชุดใหญ่ต้องตั้งเอง — **แต่ตั้งแต่ v3 ค่านี้กับ `MAX_PER_SPECIES` ไม่มีผลแล้วถ้า config
 มีบล็อก `selection:`** `06_select.sh` จะใช้ค่าจาก config แทน · `META_DIR` **default
-เป็นค่าว่างโดยตั้งใจ** `resolve_meta_dir` เติมให้จาก config ตั้งเองได้แต่ต้องตรงกัน
+เป็นค่าว่างโดยตั้งใจ** `resolve_meta_dir` เติมให้จาก config ตั้งเองได้แต่ต้องตรงกัน · `SHARDS_PER_TASK`
+default 1 = พฤติกรรมเดิม (array task ละ shard) `HMM_CPUS` default 1 เพราะ hmmsearch
+วัดแล้วใช้ได้ไม่เกิน 1.11 คอร์ เพิ่มแล้วจ่ายเปล่า
 ไม่งั้นสคริปต์หยุด · `POOL_DIR` ชี้ `data/metadata` เสมอ เป็นพูลร่วมทุกเวอร์ชัน
 ไม่ใช่ output ของเวอร์ชันไหน · `DATASET_OUT_DIR` **ว่างโดยตั้งใจเหมือน `META_DIR`**
 `resolve_dataset_dir` เติมให้จาก config · `DATASET_V2_DIR` ยังอยู่แต่ไม่มีใครใช้แล้ว
 หลัง 09 เลิกส่งให้ audit
-**แก้ล่าสุด** `d8141d7` 2026-12-20 — เพิ่ม `DATASET_OUT_DIR` (ว่าง) คู่กับ `META_DIR`
-เพื่อให้ audit ของ 09 ตรวจชุดที่ build จริง ไม่ใช่ `DATASET_V2_DIR` ที่ตายตัว
+**แก้ล่าสุด** `@HASH@` 2026-12-20 — เพิ่ม `SHARDS_PER_TASK` กับ `HMM_CPUS` ให้ 08
+ขนานข้างในจ็อบได้ · ก่อนหน้า `d8141d7` เพิ่ม `DATASET_OUT_DIR` (ว่าง) คู่กับ `META_DIR`
+เพื่อให้ audit ของ 09 ตรวจชุดที่ build จริง
 
 ### `server/lib.sh`
 **ทำอะไร** ฟังก์ชันช่วยที่ job script ทุกตัว source ต่อจาก env.sh
@@ -318,19 +321,31 @@ resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · 
 **ทำอะไร** ตรวจป้าย replicon ด้วยกฎ core-gene (prodigal + hmmsearch กับ GTDB marker)
 แล้วเปลี่ยนป้าย plasmid ที่มี core gene ≥ `CORE_GENE_MIN` เป็น chromid
 **ทำงานยังไง** `resolve_meta_dir` ตั้ง `$META` จาก config · สามโหมดในสคริปต์เดียว
-เช็กตามลำดับ `MERGE` → `PREP` → array task ·
+เช็กตามลำดับ `MERGE` → `PREP` → array task · array task หนึ่งตัวถือ shard ติดกัน
+`SHARDS_PER_TASK` ตัว (`FIRST=(T-1)*SPT+1`) แล้วรันทั้งช่วงขนานกันเองด้วย
+`xargs -P` เขียน log แยกเป็น `server/logs/label-qc-<arrayjobid>/shard-<n>.log` ·
 `PREP=1` รัน step03 สร้าง `replicons.csv` · array task ทำ QC หนึ่ง shard ·
 `MERGE=1` สำรอง `replicons.pre_qc.csv` (`cp -n`) แล้ว **เขียนทับ** `replicons.csv`
 ตาม `CHROMID_POLICY` (default `separate`)
-**Slurm** cpu / cpu40h / 1 cpu / 4G / 08:00:00 / **array ไม่มีใน header ต้องส่ง `--array=1-N%P` เอง**
+**Slurm** cpu / cpu40h / **13 cpu / 16G / 24:00:00** / array ไม่มีใน header ต้องส่งเอง ·
+PREP กับ MERGE เป็นงานเธรดเดียว ให้ override กลับเป็น `--cpus-per-task=1` ตอน sbatch
 **ต้องระวัง** ลำดับ 07 → PREP → array → MERGE และต้องรอ array จบครบก่อน MERGE ·
 `N_SHARDS` ต้องเท่ากับขนาด array — default ใน env.sh คือ 8 แต่ header แนะนำ 200
-**สองค่านี้ไม่ตรงกัน** · **รัน PREP ซ้ำหลัง MERGE จะสร้าง `replicons.csv` ใหม่ทับผลที่
-เปลี่ยนป้ายแล้ว** · ต้องมี `gtdb_markers.hmm` ก่อน · `$META` มาจาก config แล้ว
-ไม่ฮาร์ดโค้ด เปลี่ยน `DATASET_CONFIG` คือเปลี่ยนชุดที่ถูก QC และถูกเขียนทับ
-**แก้ล่าสุด** `d8141d7` 2026-12-20 — เลิกฮาร์ดโค้ด `META=data/metadata` มาเรียก
-`resolve_meta_dir` แทน เพราะ MERGE ของ v3 จะไป QC แล้วเขียนทับ `replicons.csv`
-ของ v2 ส่วน v3 ไม่ได้ QC เลย โดยไม่มี error
+**สองค่านี้ไม่ตรงกัน** · **`N_SHARDS` ต้องเท่ากับ `SHARDS_PER_TASK` × ขนาด array**
+ไม่งั้น shard ท้าย ๆ ไม่มีใครทำและ MERGE จะล้มตอนหา `.tbl` ไม่ครบ ·
+**รัน PREP ซ้ำหลัง MERGE จะสร้าง `replicons.csv` ใหม่ทับผลที่เปลี่ยนป้ายแล้ว** ·
+ต้องมี `gtdb_markers.hmm` ก่อน · `$META` มาจาก config แล้วไม่ฮาร์ดโค้ด
+เปลี่ยน `DATASET_CONFIG` คือเปลี่ยนชุดที่ถูก QC และถูกเขียนทับ ·
+**partition `cpu` รันได้ทีละ 3 job** (`limit_job_cpu` MaxJobsPU=3 MaxSubmitPU=30)
+ขนาด array จึงเพิ่มความเร็วไม่ได้ ต้องขนานข้างในจ็อบ · `data/label_qc/` **ใช้ร่วม
+ทุกเวอร์ชัน** `.tbl` ของ v2 ถูกนำมาใช้ซ้ำ (`run_assembly` ข้ามตัวที่มี `.tbl` แล้ว)
+ซึ่งถูกต้องเพราะ key เป็น accession แต่แปลว่า MERGE เห็น `.tbl` ของ accession
+ที่ไม่ได้อยู่ใน `replicons.csv` ของเวอร์ชันนี้ด้วย · รัน task เดิมซ้ำได้เลยเมื่อล้ม
+**แก้ล่าสุด** `@HASH@` 2026-12-20 — ให้ array task หนึ่งตัวรันหลาย shard ขนานกันเอง
+(`SHARDS_PER_TASK` + `xargs -P`) และเลิกใช้ `srun` กับ shard ย่อย เพราะ
+`--array=1-200%40` ที่หัวไฟล์เคยแนะนำถูกคลัสเตอร์ตีกลับ (MaxSubmitPU=30) และ
+รันได้จริงทีละ 3 job ซึ่งทำให้งาน 464 shard-ชม. กลายเป็น 6.4 วัน ·
+ก่อนหน้า `d8141d7` เลิกฮาร์ดโค้ด `META=data/metadata` มาเรียก `resolve_meta_dir`
 
 ### `server/08b_sketch.sh`
 **ทำอะไร** ทำ MinHash sketch ของ replicon ล่วงหน้าแบบขนาน เพื่อให้ step05 ใน 09 ไม่ต้อง sketch เอง
