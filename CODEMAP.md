@@ -692,20 +692,28 @@ child ตัวเดียว หน่วย KiB · JSON ไม่ใช่ต
 `load_config` **สร้าง `cache_dir` กับ `results_dir` ให้ทันที** path ที่พิมพ์ผิดจึง
 สร้างโฟลเดอร์ว่างโดยไม่มี error
 
-| | `config.yaml` | `config_server.yaml` | `config_v2_server.yaml` |
-|---|---|---|---|
-| ที่ไหน | แล็ปท็อป | CU-AIM | CU-AIM |
-| `dataset_dir` | `dataset_mixed` | `dataset_mixed` | `dataset_v2` |
-| `baseline_dir` | `../baseline/results` | `../baseline/results_mixed` | `../baseline/results_v2` |
-| `cache_dir` | `cache_mixed` | `cache_server` | `cache_v2` |
-| `results_dir` | `results_mixed` | `results_server` | `results_v2` |
-| compute | CPU, `max_orfs: 10`, `subsample`, 2 seed, 15 epoch | GPU bf16, `max_orfs: null` + hard cap 512, 5 seed, 60 epoch | เหมือน server |
+| | `config.yaml` | `config_server.yaml` | `config_v2_server.yaml` | `config_v3_server.yaml` |
+|---|---|---|---|---|
+| ที่ไหน | แล็ปท็อป | CU-AIM | CU-AIM | CU-AIM |
+| `dataset_dir` | `dataset_mixed` | `dataset_mixed` | `dataset_v2` | `dataset_v3` |
+| `baseline_dir` | `../baseline/results` | `../baseline/results_mixed` | `../baseline/results_v2` | `../baseline/results_v3` |
+| `cache_dir` | `cache_mixed` | `cache_server` | `cache_v2` | `cache_v3` |
+| `results_dir` | `results_mixed` | `results_server` | `results_v2` | `results_v3` |
+| compute | CPU, `max_orfs: 10`, `subsample`, 2 seed, 15 epoch | GPU bf16, `max_orfs: null` + hard cap 512, 5 seed, 60 epoch | เหมือน server | เหมือน server |
 
 `config_server.yaml` ชี้ v1 **โดยตั้งใจ** เพราะ `results_server/` ถูกสร้างด้วยไฟล์นั้น
 ส่วน `config_v2_server.yaml` ต่างจากมันแค่สี่ path เท่านั้น สิ่งที่ยังเป็นของ v1 ในไฟล์ v2:
 คอมเมนต์ตัวเลข 112,929 / 8.79 M ORF / 2.8% · บรรทัด "Run with" ยังเขียน
 `--config config_server.yaml` · `shards: 12/3/3` ตั้งไว้สำหรับ v1 ซึ่ง v2 มี fragment
 น้อยกว่ามาก · `baseline_dir: ../baseline/results_v2` **ยังไม่มีอยู่จริง**
+
+`config_v3_server.yaml` สร้าง 2026-12-23 ต่างจาก `config_v2_server.yaml` **แค่สี่ path
+เท่านั้น** ยืนยันด้วย `yaml.safe_load` เทียบคีย์ต่อคีย์แล้วว่าไม่มีคีย์อื่นต่าง · หัวไฟล์เขียน
+`--config config_v3_server.yaml` ถูกต้องแล้ว ไม่ใช่ของ v1 ที่ติดมา · `baseline_dir:
+../baseline/results_v3` **ยังไม่มีอยู่จริง** เหมือนกัน · `esm.shards: 12/3/3`
+**ยังไม่ได้ปรับให้ v3** เพราะ 09 ยังไม่รันจึงไม่รู้จำนวน fragment — ค่านี้ตั้งไว้สำหรับ v1
+ที่ 79,094 train fragment ÷ 12 ≈ 6.6k ต่อ shard ต้องกลับมาดูทันทีที่ 09 พิมพ์จำนวนออกมา
+และถ้าจะเปลี่ยนต้องล้าง `cache_v3/` ด้วย เพราะ tag ของ shard ไม่มีจำนวน shard รวม
 
 ### `esm2-attention/esm2/data.py`
 **ทำอะไร** โหลด config/ตาราง split, subsample แบบ stratified พร้อมน้ำหนัก, จัดการ
