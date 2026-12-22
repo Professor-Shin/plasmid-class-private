@@ -834,7 +834,7 @@ import ไฟล์นี้ตรง ๆ
 ปัจจุบันตั้ง `fragment_length: null` และชี้ชุด mixed-length `encode_split` จึงจะ raise —
 **เส้นทางนี้ใช้ได้เฉพาะชุด 5 kb** · สามตัวหลังต้องมีผลของ `prepare_features.py` ก่อน ·
 `run_plasclass.py` มีแค่ regime balanced
-**แก้ล่าสุด** ทั้งสี่ `HASHBL` 2026-12-23 — เพิ่ม `--config` เพื่อให้ retrain บน v3
+**แก้ล่าสุด** ทั้งสี่ `d946a6d` 2026-12-23 — เพิ่ม `--config` เพื่อให้ retrain บน v3
 ได้โดยไม่ต้องแก้ `config.yaml` ด้วยมือ
 
 ### `baseline/run_zou_mixed.py`
@@ -863,7 +863,7 @@ identity ของ dataset** · รัน `--regimes/--variants` ย่อยจ
 `esm2.composition` ผ่าน `sys.path` และ **ไม่บันทึก probability ของ validation**
 จึง score ที่ threshold ปรับแล้วในระดับเทียบกับ ESM ไม่ได้ · ไม่มีสคริปต์ใน `server/`
 เรียก `run_composition.py` · `summarize.py` ขึ้นต้นไฟล์ด้วย BOM
-**แก้ล่าสุด** `HASHBL` 2026-12-23 (เพิ่ม `--config` สามตัว) · `verify_features.py`
+**แก้ล่าสุด** `d946a6d` 2026-12-23 (เพิ่ม `--config` สามตัว) · `verify_features.py`
 ยังเป็น `85acb60` 2026-09-24
 
 ### `baseline/plasme_arch/make_ref_proteins.py`
