@@ -613,3 +613,44 @@ Trends in Microbiology) ก่อนใช้ข้อ 2 ในเล่ม ต�
 
 **ค้าง** ยังไม่รู้ว่า `[genus, size]` (stratify สองชั้น) เป็นแผนที่เคยคิดไว้แล้วทำ
 แค่ชั้นเดียว หรือเป็นการจำผิดมาตั้งแต่ต้น ถ้าเป็นอย่างแรกก็ยังเป็นงานค้างจริง
+
+## 2026-12-23 · ให้ baseline ทุกตัวชี้ dataset ได้โดยไม่ต้องแก้ config.yaml
+
+**ทำอะไร** เพิ่ม `--config` ให้สคริปต์ใน `baseline/` ที่อ่าน config แล้วสร้าง
+`baseline/config_v3.yaml` ทำระหว่างรอ 08b ไม่แตะคลัสเตอร์
+
+**ผล**
+- 7 ไฟล์ได้ `--config` เพิ่ม: `prepare_features` `summarize` `run_composition`
+  `run_plasclass` `run_plasflow` `run_zou` `capture_environment` ·
+  `run_zou_mixed.py` มีอยู่แล้ว รวมเป็น 8 ตัวที่รับได้
+- `verify_features.py` **ไม่เพิ่มโดยตั้งใจ** เพราะมันไม่อ่าน config เลย ทดสอบ
+  k-mer counter กับลำดับสังเคราะห์อย่างเดียว ใส่ไปก็เป็น flag ที่ไม่ทำอะไร
+  (ตัวเลข "8 จาก 9 ไฟล์" ที่เคยบันทึกไว้จึงนับผิดมาตลอด ของจริงคือ 8 จาก 9 ที่
+  **อ่าน config** ซึ่งมีแค่ 9 ไฟล์ทั้งหมดและหนึ่งในนั้นไม่อ่าน)
+- `baseline/config_v3.yaml` ต่างจาก `config.yaml` **สามคีย์พอดี** [วัด
+  `yaml.safe_load` เทียบคีย์ต่อคีย์]: `dataset_mixed`→`dataset_v3` ·
+  `cache_mixed`→`cache_v3` · `results_mixed`→`results_v3`
+- ทดสอบว่า resolve ถูกจริงผ่าน `baselines.data.load_config` ทั้งสอง config
+  ได้พาธตรงตามที่ตั้งใจทั้งหกค่า [วัด] · `py_compile` ผ่านทุกไฟล์ · ตรวจ
+  `add_argument("--config")` ด้วย AST ในสามไฟล์ที่ `--help` รันไม่ได้บนแล็ปท็อป
+  เพราะไม่มี torch
+- **default ไม่เปลี่ยน** ทุกคำสั่งเดิมยังชี้ v1 เหมือนเดิม
+
+**ทำไม** เหตุผลไม่ใช่ความสะดวก แต่เพราะก่อนหน้านี้การ retrain baseline บน v3
+ต้องแก้ `baseline/config.yaml` ด้วยมือ และถ้าลืมแก้กลับ มันจะ **เขียนทับ
+`results_mixed/`** ซึ่งเป็นผล v1 ที่ CLAUDE.md ห้ามแตะ ไม่มีอะไรกันไว้เลยนอกจาก
+ความจำของคนรัน · สามพาธต้องขยับพร้อมกันเพราะ cache ของ `prepare_features.py`
+ตั้งชื่อจาก split อย่างเดียว (`seq_{split}.u8`) ไม่มี identity ของ dataset
+
+เลือกคัดลอกรูปแบบจาก `run_zou_mixed.py:185` (`args.config or HERE / "config.yaml"`)
+แทนที่จะคิดรูปแบบใหม่ เพราะไฟล์นั้นทำถูกอยู่แล้วและการมีสองรูปแบบในโฟลเดอร์เดียว
+แย่กว่ารูปแบบที่ไม่สวย
+
+**ค้าง**
+- **ไม่มีสคริปต์ใน `server/` ตัวไหนส่ง `--config` ให้เลย** (`18_zou.sh` ก็ไม่ส่ง)
+  ต้องแก้ตอนจะ retrain จริง หรือส่งจากบรรทัดคำสั่งเอง
+- `tools-baseline/config.yaml` ยังเป็น config เดียวชี้ v1 และยังเขียนทับ
+  `baseline/results_mixed/` อยู่ — คนละโฟลเดอร์ ยังไม่ได้แตะ
+- `server/23_plasme_pc.sh:35` ยังฮาร์ดโค้ด `data/metadata/replicons_split_v2.csv`
+  ผิดทั้ง metadata dir (v3 ใช้ `metadata_v3`) และเวอร์ชัน
+- `server/30_report.sh:46-47` default ยังเป็น `results_server`/`cache_server` = v1
