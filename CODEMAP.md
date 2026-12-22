@@ -331,17 +331,23 @@ resume ได้ (step02 ข้ามไฟล์ที่ md5 ผ่าน) · 
 
 ### `server/08_label_qc.sh`
 **ทำอะไร** ตรวจป้าย replicon ด้วยกฎ core-gene (prodigal + hmmsearch กับ GTDB marker)
-แล้วเปลี่ยนป้าย plasmid ที่มี core gene ≥ `CORE_GENE_MIN` เป็น chromid
+แล้วเปลี่ยนป้าย plasmid ที่มี core gene ≥ `CORE_GENE_MIN` เป็น chromid และกัน
+assembly ที่แตกเป็นชิ้นออกเป็น `shattered`
 **ทำงานยังไง** `resolve_meta_dir` ตั้ง `$META` จาก config · สามโหมดในสคริปต์เดียว
 เช็กตามลำดับ `MERGE` → `PREP` → array task · array task หนึ่งตัวถือ shard ติดกัน
 `SHARDS_PER_TASK` ตัว (`FIRST=(T-1)*SPT+1`) แล้วรันทั้งช่วงขนานกันเองด้วย
 `xargs -P` เขียน log แยกเป็น `server/logs/label-qc-<arrayjobid>/shard-<n>.log` ·
 `PREP=1` รัน step03 สร้าง `replicons.csv` · array task ทำ QC หนึ่ง shard ·
-`MERGE=1` สำรอง `replicons.pre_qc.csv` (`cp -n`) แล้ว **เขียนทับ** `replicons.csv`
-ตาม `CHROMID_POLICY` (default `separate`)
+`MERGE=1` สำรอง `replicons.pre_qc.csv` (`cp -n`) แล้ว **เขียนทับ** `replicons.csv`:
+ตั้ง `replicon_type = "shattered"` ก่อน (ไม่ขึ้นกับ policy) แล้วค่อยใช้
+`CHROMID_POLICY` (default `separate`) กับที่เหลือ
 **Slurm** cpu / cpu40h / **13 cpu / 16G / 24:00:00** / array ไม่มีใน header ต้องส่งเอง ·
 PREP กับ MERGE เป็นงานเธรดเดียว ให้ override กลับเป็น `--cpus-per-task=1` ตอน sbatch
-**ต้องระวัง** ลำดับ 07 → PREP → array → MERGE และต้องรอ array จบครบก่อน MERGE ·
+**ต้องระวัง** `cp -n` แปลว่า **สำรองแค่ครั้งแรก** รัน MERGE ซ้ำจะไม่ทับ
+`replicons.pre_qc.csv` ซึ่งเป็นสิ่งที่ต้องการ แต่หมายความว่า MERGE รอบสองอ่าน
+`replicons.csv` ที่ผ่าน QC มาแล้ว ถ้าอยากได้ผลที่ derive จากศูนย์ต้อง
+`cp replicons.pre_qc.csv replicons.csv` ก่อน · ลำดับ 07 → PREP → array → MERGE
+และต้องรอ array จบครบก่อน MERGE ·
 `N_SHARDS` ต้องเท่ากับขนาด array — default ใน env.sh คือ 8 แต่ header แนะนำ 200
 **สองค่านี้ไม่ตรงกัน** · **`N_SHARDS` ต้องเท่ากับ `SHARDS_PER_TASK` × ขนาด array**
 ไม่งั้น shard ท้าย ๆ ไม่มีใครทำและ MERGE จะล้มตอนหา `.tbl` ไม่ครบ ·
@@ -572,17 +578,24 @@ gate ถูกข้ามเงียบ ๆ ถ้า CSV ขาดคอล�
 ผ่านทั้งที่ยังไม่ได้ตรวจ
 
 ### `server/_core_gene_qc.py`
-**ทำอะไร** นับ single-copy core gene (HMM ของ GTDB) ต่อ replicon ด้วย Prodigal +
-hmmsearch แล้วทำเครื่องหมาย plasmid ที่มี core gene ≥ `--min-core-genes` ว่าเป็น chromid
+**ทำอะไร** นับ single-copy core gene (HMM ของ GTDB 168 ตัว) ต่อ replicon ด้วย Prodigal +
+hmmsearch แล้วทำเครื่องหมายสองอย่าง: plasmid ที่มี core gene ≥ `--min-core-genes`
+เป็น `chromid` และ assembly ที่ core gene ครบแต่กระจัดกระจายเป็น `shattered`
 **ใครเรียก** `08_label_qc.sh` (โหมด shard และ `--merge`) · `_smoke_core_gene.sh`
 **ทำงานยังไง** `cmd_shard` แบ่ง assembly ด้วย `i % n_shards == shard-1` →
 Prodigal `-p meta` → `hmmsearch --cut_ga` → เขียน `<work>/<acc>.tbl` (ข้ามถ้ามีแล้ว
 และไม่ว่าง, ลบ `.faa` หลังเสร็จ) · `cmd_merge` อ่านทุก `.tbl` นับ marker ที่ต่างกัน
-ต่อ contig แล้วใส่คอลัมน์ `label_qc`
+ต่อ contig แล้วใส่คอลัมน์ `label_qc` · จากนั้น `groupby("assembly_accession")`
+หา `sum` กับ `max` ของ `core_genes`: assembly ที่ `sum >= --min-assembly-core` (100)
+แต่ `max < --min-primary-core` (50) ได้ `label_qc = "shattered"` ทับ chromid
 **ต้องระวัง** ตัว `.py` **เขียนแค่คอลัมน์ `label_qc` ลง `replicons_label_qc.csv`
 ไม่แตะ `replicon_type`** การเปลี่ยนจริงเกิดใน `08_label_qc.sh` โหมด MERGE ·
 เปลี่ยนได้ทางเดียว plasmid→chromid ไม่มีทางย้อน · รัน MERGE ซ้ำจะพิมพ์ "เปลี่ยนป้าย 0"
-ทั้งที่ผลยังอยู่ครบ เพราะ `replicon_type` ไม่ใช่ `plasmid` แล้ว · `--work` ใช้ร่วมกัน
+ทั้งที่ผลยังอยู่ครบ เพราะ `replicon_type` ไม่ใช่ `plasmid` แล้ว · **กฎ shattered ต้องใช้
+สองเกณฑ์คู่กันเสมอ** ถ้าดู `max` อย่างเดียวจะลบ endosymbiont ทิ้งทั้งหมด — Carsonella
+0.16 Mb มี marker รวม 12 ตัว ต่ำกว่าทั้งสองเกณฑ์จึงรอด ส่วนจีโนมที่แตกมี marker ครบ
+แต่กระจาย · ที่ v3 กฎนี้จับได้ 6 assembly / 138 replicon [วัด 2026-12-23] ·
+`--work` ใช้ร่วมกัน
 ทุกเวอร์ชัน resume ดูแค่ว่ามี `.tbl` ไม่ตรวจว่า FASTA เปลี่ยน และ `--merge` อ่านทุก
 `.tbl` ในโฟลเดอร์ รวมของ assembly ที่ไม่อยู่ในรอบปัจจุบัน · เคสทดสอบ `KNOWN` ทั้งสาม
 เป็น chromosome จึงไม่ได้ทดสอบเส้นทาง plasmid→chromid

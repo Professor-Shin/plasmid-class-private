@@ -190,6 +190,35 @@ def cmd_merge(args) -> int:
           f"  (โครโมโซม {zc:,}"
           + ("  << น่าสงสัย" if zc else "") + ")")
     print(f"พลาสมิดที่ถูกเปลี่ยนป้าย      {int(hit.sum()):,} -> {args.relabel_as}")
+
+    # An assembly whose core-gene set is all there but spread thin over many
+    # records was never finished, whatever its assembly report says. The 168
+    # GTDB markers are single-copy and sit together on the primary chromosome,
+    # so a real genome puts almost all of them on one replicon: measured over
+    # v3's 34,298 assemblies the median assembly total is 121 and the median
+    # best single replicon is 120, p5 106. Finding the total but not the
+    # concentration means the chromosome was cut into contigs.
+    #
+    # The two thresholds together are what makes this safe. A reduced genome -
+    # Candidatus Carsonella at 0.16 Mb carries 12 markers in total - is below
+    # BOTH, so it is never caught: it is complete, just small. Testing the
+    # maximum alone would delete every endosymbiont in the set.
+    per_asm = reps.groupby("assembly_accession")["core_genes"].agg(["sum", "max"])
+    shattered = set(per_asm.index[(per_asm["sum"] >= args.min_assembly_core)
+                                  & (per_asm["max"] < args.min_primary_core)])
+    is_shattered = reps["assembly_accession"].isin(shattered)
+    # Wins over chromid: the whole assembly is unusable, not this one replicon.
+    reps.loc[is_shattered, "label_qc"] = "shattered"
+    reps.loc[is_shattered, "qc_evidence"] = (
+        "assembly_qc:core genes present but scattered "
+        f"(assembly sum >= {args.min_assembly_core}, best replicon "
+        f"< {args.min_primary_core})")
+    print(f"assembly ที่แตกเป็นชิ้น        {len(shattered):,} "
+          f"-> {int(is_shattered.sum()):,} replicons ถูกกันออก")
+    for a in sorted(shattered):
+        g = reps[reps["assembly_accession"] == a]
+        print(f"  {a}  records={len(g):<4} sum={int(g['core_genes'].sum()):<4} "
+              f"max={int(g['core_genes'].max()):<4} {str(g['organism_name'].iloc[0])[:44]}")
     if hit.any():
         big = reps.loc[hit].nlargest(10, "length")[["replicon_id", "organism_name",
                                                      "length", "core_genes"]]
@@ -237,6 +266,12 @@ def main(argv=None) -> int:
     ap.add_argument("--min-core-genes", type=int,
                     default=int(os.environ.get("CORE_GENE_MIN", "2")))
     ap.add_argument("--relabel-as", default="chromid", choices=["chromid", "chromosome"])
+    ap.add_argument("--min-assembly-core", type=int,
+                    default=int(os.environ.get("ASSEMBLY_CORE_MIN", "100")),
+                    help="ต่ำกว่านี้ถือว่าจีโนมหดจริง ไม่ใช่แตกเป็นชิ้น (default 100)")
+    ap.add_argument("--min-primary-core", type=int,
+                    default=int(os.environ.get("PRIMARY_CORE_MIN", "50")),
+                    help="replicon ที่ดีที่สุดต้องมี marker อย่างน้อยเท่านี้ (default 50)")
     ap.add_argument("--out", default="dataset pipeline1/data/metadata/replicons_label_qc.csv")
     args = ap.parse_args(argv)
 

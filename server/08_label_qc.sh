@@ -87,6 +87,12 @@ if [[ -n "${MERGE:-}" ]]; then
 import os, pandas as pd
 meta = os.environ["META"]; policy = os.environ["CHROMID_POLICY"]
 qc = pd.read_csv(f"{meta}/replicons_label_qc.csv", keep_default_na=False)
+# assembly ที่แตกเป็นชิ้นถูกกันออกก่อนเสมอ ไม่ขึ้นกับ CHROMID_POLICY เพราะปัญหา
+# อยู่ที่ทั้ง assembly ไม่ใช่ที่ replicon ตัวใดตัวหนึ่ง · step05/step06 กรองด้วย
+# replicon_type.isin(["chromosome","plasmid"]) อยู่แล้ว ชนิดใหม่จึงหลุดออกเอง
+shat = qc["label_qc"].eq("shattered")
+qc.loc[shat, "replicon_type"] = "shattered"
+print(f"assembly ที่แตกเป็นชิ้น: {int(shat.sum())} replicons ถูกกันออก")
 hit = qc["label_qc"].eq("chromid")
 print(f"chromid ที่ตรวจพบ: {int(hit.sum())}  · policy={policy}")
 if policy == "plasmid":        # รวมเป็นพลาสมิดเหมือนเดิม
