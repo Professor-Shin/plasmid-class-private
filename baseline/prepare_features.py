@@ -10,6 +10,7 @@ Writes, into cache/:
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 from pathlib import Path
@@ -37,7 +38,13 @@ def verify_canonical_order(reference: Path):
 
 
 def main():
-    cfg = data.load_config(Path(__file__).resolve().parent / "config.yaml")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None,
+                    help="config อื่นแทน baseline/config.yaml เช่น config_v3.yaml")
+    args = ap.parse_args()
+
+    cfg = data.load_config(
+        args.config or Path(__file__).resolve().parent / "config.yaml")
     cache, frag_len = cfg["cache_dir"], cfg["fragment_length"]
     rng = np.random.default_rng(cfg["random_seed"])
 

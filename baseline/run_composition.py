@@ -21,6 +21,7 @@ which is small (512 floats per fragment) even though the sequences are not.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -89,7 +90,12 @@ def build_split(dataset_dir: Path, cache: Path, split: str, table: pd.DataFrame,
 
 
 def main():
-    cfg = data.load_config(HERE / "config.yaml")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None,
+                    help="config อื่นแทน baseline/config.yaml เช่น config_v3.yaml")
+    args = ap.parse_args()
+
+    cfg = data.load_config(args.config or HERE / "config.yaml")
     dataset_dir, cache = Path(cfg["dataset_dir"]), cfg["cache_dir"]
     results = cfg["results_dir"]
     (results).mkdir(parents=True, exist_ok=True)

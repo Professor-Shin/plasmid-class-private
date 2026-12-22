@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -33,7 +34,12 @@ def table(header, rows):
 
 
 def main():
-    cfg = data.load_config(HERE / "config.yaml")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None,
+                    help="config อื่นแทน baseline/config.yaml เช่น config_v3.yaml")
+    args = ap.parse_args()
+
+    cfg = data.load_config(args.config or HERE / "config.yaml")
     results = cfg["results_dir"]
     loaded = {}
     for method, regime in RUNS:

@@ -36,9 +36,11 @@
 dataset ขยับ `dataset_dir` แต่ลืม `cache_dir` = ใช้ embedding ของเวอร์ชันเก่า
 โดยไม่มี error
 
-**4. baseline 8 จาก 9 ไฟล์รับ `--config` ไม่ได้** ฮาร์ดโค้ด `baseline/config.yaml`
-ซึ่งชี้ v1 มีแค่ `run_zou_mixed.py` ที่รับได้ การ retrain baseline บน v2/v3
-จึงต้องแก้สคริปต์ก่อน ไม่ใช่แค่สร้าง config ใหม่
+**4. baseline รับ `--config` ครบแล้ว** (2026-12-23) ทั้งแปดตัวที่อ่าน config
+รับ `--config` และมี `baseline/config_v3.yaml` แล้ว เหลือ `verify_features.py`
+ที่ไม่รับ เพราะมันไม่อ่าน config เลย — ทดสอบ k-mer counter กับลำดับสังเคราะห์
+อย่างเดียว **ยังต้องส่ง `--config config_v3.yaml` เองทุกครั้ง** default ยังเป็น v1
+และไม่มีสคริปต์ใน `server/` ตัวไหนส่งให้
 
 ---
 
@@ -796,9 +798,19 @@ prototype ก่อนเทรน · `capture_environment.py` บันทึ�
 
 # `baseline/` — baseline ที่ implement เองและเทรนบน split ของเรา
 
-`baseline/config.yaml` เป็น config เดียวและชี้ v1 ทั้งหมด (`dataset_mixed`,
-`cache_mixed`, `results_mixed`) **ไม่มี `config_v2.yaml`** และ **8 จาก 9 สคริปต์
-ไม่รับ `--config`** มีแค่ `run_zou_mixed.py` ตัวเดียว
+`baseline/config.yaml` ชี้ v1 ทั้งหมด (`dataset_mixed`, `cache_mixed`,
+`results_mixed`) และยังเป็น **default ของทุกสคริปต์** · `baseline/config_v3.yaml`
+ต่างจากมันสามคีย์พอดี (`dataset_v3` `cache_v3` `results_v3`) ยืนยันด้วย
+`yaml.safe_load` เทียบคีย์ต่อคีย์ · **ไม่มี `config_v2.yaml`**
+
+สามพาธนั้นต้องขยับพร้อมกันเสมอ: cache ของ `prepare_features.py` ตั้งชื่อจาก split
+อย่างเดียว (`seq_{split}.u8`) ไม่มี identity ของ dataset ย้าย `dataset_dir` แต่ลืม
+`cache_dir` = เทรนบน k-mer ของเวอร์ชันเก่าเงียบ ๆ · ลืม `results_dir` = **เขียนทับ
+`results_mixed/`** ซึ่งเป็นผล v1 ที่ห้ามแตะ
+
+`load_config` resolve ทั้งสามพาธเทียบ**โฟลเดอร์ของไฟล์ config เอง** และ `mkdir`
+`cache_dir` กับ `results_dir` ให้ทันที — config ที่วางผิดที่จะสร้างโฟลเดอร์ว่าง
+โดยไม่ error
 
 ### `baseline/baselines/{data,features,models,train,metrics}.py`
 **ทำอะไร** `data.py` อ่าน config/ตาราง, stream FASTA, memmap ของ base code, minibatch ·
@@ -818,11 +830,12 @@ import ไฟล์นี้ตรง ๆ
 `run_plasflow.py` retrain PlasFlow (DNN k=5,6,7 บน TF-IDF แล้วเฉลี่ย) ·
 `run_zou.py` retrain Zou (MLP 7 ชั้นบน 6-mer ที่ standardise แล้ว, ensemble 3) ·
 `run_plasclass.py` retrain PlasClass (logistic regression บน k=3..7, 10,952 มิติ)
-**ต้องระวัง** **ทั้งสี่ฮาร์ดโค้ด `config.yaml` ไม่รับ `--config`** · `config.yaml`
+**ต้องระวัง** ทั้งสี่รับ `--config` แล้ว (default ยังเป็น `config.yaml` = v1) · `config.yaml`
 ปัจจุบันตั้ง `fragment_length: null` และชี้ชุด mixed-length `encode_split` จึงจะ raise —
 **เส้นทางนี้ใช้ได้เฉพาะชุด 5 kb** · สามตัวหลังต้องมีผลของ `prepare_features.py` ก่อน ·
 `run_plasclass.py` มีแค่ regime balanced
-**แก้ล่าสุด** ทั้งสี่ `85acb60` 2026-09-24 — commit แรก
+**แก้ล่าสุด** ทั้งสี่ `HASHBL` 2026-12-23 — เพิ่ม `--config` เพื่อให้ retrain บน v3
+ได้โดยไม่ต้องแก้ `config.yaml` ด้วยมือ
 
 ### `baseline/run_zou_mixed.py`
 **ทำอะไร** retrain Zou บนชุด mixed-length ในหน่วยความจำ สองตัวแปร (`zou` ใช้ count ดิบ,
@@ -830,7 +843,7 @@ import ไฟล์นี้ตรง ๆ
 **ทำงานยังไง** `build_counts` นับ canonical 6-mer ต่อ fragment แล้ว cache เป็น
 `cache_dir/zou_k6c_{split}.npy` · ฟิต scaler บนแถวที่เทรนจริง · ensemble 3 โมเดล ·
 เขียน `zou_mixed.json/.csv` และ `proba_{variant}_{regime}_test.npy`
-**ต้องระวัง** **ตัวเดียวในโฟลเดอร์นี้ที่รับ `--config`** แต่ default ยังเป็น v1 และ
+**ต้องระวัง** default ของ `--config` ยังเป็น v1 และ
 `server/18_zou.sh` **ไม่ส่งให้** · cache ถูกใช้ซ้ำถ้า shape ตรงเท่านั้น **ไม่ตรวจ
 identity ของ dataset** · รัน `--regimes/--variants` ย่อยจะ**เขียนทับ** `zou_mixed.json/.csv`
 ด้วยผลของรอบนั้นอย่างเดียว
@@ -842,12 +855,16 @@ identity ของ dataset** · รัน `--regimes/--variants` ย่อยจ
 `summarize.py` แปลง JSON ของ PlasFlow/Zou/PlasClass เป็น `summary.md` ·
 `verify_features.py` เทียบ k-mer counter กับ brute force และ TF-IDF/scaler กับ sklearn ·
 `capture_environment.py` บันทึก environment
-**ต้องระวัง** ทั้งสี่**ฮาร์ดโค้ด `config.yaml`** · `run_composition.py` import
+**ต้องระวัง** `run_composition.py` `summarize.py` `capture_environment.py` รับ
+`--config` แล้ว (default ยังเป็น v1) ส่วน `verify_features.py` **ไม่รับและไม่ต้องรับ**
+เพราะไม่อ่าน config เลย · `capture_environment.py` บันทึกชื่อกับ sha256 ของ config
+ที่ใช้จริงลง `environment.json` จึงบอกได้ว่าผลชุดนั้นมาจาก config ตัวไหน ·
+`run_composition.py` import
 `esm2.composition` ผ่าน `sys.path` และ **ไม่บันทึก probability ของ validation**
 จึง score ที่ threshold ปรับแล้วในระดับเทียบกับ ESM ไม่ได้ · ไม่มีสคริปต์ใน `server/`
 เรียก `run_composition.py` · `summarize.py` ขึ้นต้นไฟล์ด้วย BOM
-**แก้ล่าสุด** `e7d5e31` 2026-11-02 · `85acb60` 2026-09-24 · `85acb60` 2026-09-24 ·
-`85acb60` 2026-09-24
+**แก้ล่าสุด** `HASHBL` 2026-12-23 (เพิ่ม `--config` สามตัว) · `verify_features.py`
+ยังเป็น `85acb60` 2026-09-24
 
 ### `baseline/plasme_arch/make_ref_proteins.py`
 **ทำอะไร** ดึง FASTA ของ plasmid replicon ใน train split มาแบ่ง chunk เพื่อรัน prodigal

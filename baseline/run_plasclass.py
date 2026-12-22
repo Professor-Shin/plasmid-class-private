@@ -100,10 +100,12 @@ def compare_solvers(X, y, n, log) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None,
+                    help="config อื่นแทน baseline/config.yaml เช่น config_v3.yaml")
     ap.add_argument("--skip-solver-check", action="store_true")
     args = ap.parse_args()
 
-    cfg = data.load_config(HERE / "config.yaml")
+    cfg = data.load_config(args.config or HERE / "config.yaml")
     pc = cfg["plasclass"]
     cache, results = cfg["cache_dir"], cfg["results_dir"]
     (results / "probs").mkdir(exist_ok=True)

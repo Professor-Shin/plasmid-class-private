@@ -8,6 +8,7 @@ architectures were transcribed from.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib.metadata as md
 import json
@@ -86,7 +87,12 @@ def directory_usage(path: Path) -> dict:
 
 
 def main():
-    cfg_path = HERE / "config.yaml"
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None,
+                    help="config อื่นแทน baseline/config.yaml เช่น config_v3.yaml")
+    args = ap.parse_args()
+
+    cfg_path = Path(args.config) if args.config else HERE / "config.yaml"
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     dataset_dir = (HERE / cfg["dataset_dir"]).resolve()
     results = (HERE / cfg["results_dir"]).resolve()
