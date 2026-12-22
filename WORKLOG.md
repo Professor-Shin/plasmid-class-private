@@ -465,3 +465,47 @@ cap ที่ 8 เพราะ `sched_getaffinity` บน login node ราย�
   และกำไรเล็กกว่าความเสี่ยงที่จะไปทำ step อื่นพัง
 - `sha256_sequence` เรียก `.upper()` ซ้ำอีกรอบหลังจาก `sequence_stats` ทำไปแล้ว
   ยังไม่รวบ เพราะไม่อยากให้นิยาม sha256 แตกออกเป็นสองที่
+
+## 2026-12-23 · 08 ครบวง: array เสร็จ 21 ธ.ค. · MERGE เสร็จ 23 ธ.ค.
+
+**ทำอะไร** รัน core-gene QC ของ v3 จนจบทั้งสามโหมด PREP (440307) · array
+(440350 task 1-3) · MERGE (440851) แล้วตรวจความครบถ้วนก่อนเดินต่อ
+
+**ผล**
+- PREP: 73,561 replicon จาก 34,298 assembly · chromosome 37,040 · plasmid
+  36,473 · unknown 48 · ตัดสินด้วย assembly_report 72,711 ตัว (98.8%)
+  เหลือ defline 850 [วัด `replicons.pre_qc.csv`]
+- array: 3 task COMPLETED ใช้ wall 12:37 / 16:36 / 17:21 ชม. [วัด `sacct`]
+  **ที่ถอดไว้ ~11.9 ชม. ต่ำไป 46%** แต่ `--time=24:00:00` ที่ตั้งไว้ยังรับไหว
+  ถ้าตอนนั้นตั้งตามตัวเลขที่ถอดมาคงโดนตัดกลางคัน
+- ความครบถ้วน: v3 ทั้ง 34,298 assembly มี `.tbl` ครบ **ขาด 0** และ MERGE เองก็
+  รายงาน "ไม่ได้ตรวจ (ขาด .tbl) 0" [วัด] · มี `.tbl` ส่วนเกินจาก v2 อีก 526 ไฟล์
+  ไม่กระทบเพราะ merge map เข้า `sequence_id` ของ v3 เท่านั้น
+- MERGE: **พลาสมิด 770 ตัวถูกเปลี่ยนเป็น `chromid`** (2.1% ของ 36,473)
+  ด้วย `CORE_GENE_MIN=2` `CHROMID_POLICY=separate` [วัด]
+- ป้ายสุดท้ายใน `replicons.csv`: chromosome 37,040 · plasmid 35,703 ·
+  chromid 770 · unknown 48 [วัด]
+- 3 ตัวที่ 07 เคยโหลดล้มเข้ามาครบแล้ว `download_status.csv` เป็น
+  skipped 34,295 + downloaded 3 ไม่มี failed เหลือ [วัด]
+
+**ทำไม** ตรวจ coverage ด้วยการเทียบ accession ของ `replicons.csv` กับรายชื่อ
+`.tbl` จริง ไม่ใช่เชื่อว่า `sacct` ขึ้น COMPLETED แล้วแปลว่าครบ — `xargs` คืน
+non-zero ได้ก็จริง แต่ถ้า shard หนึ่งทำงานน้อยกว่าที่ควรโดยไม่ error ก็จะเงียบ
+เหมือนกัน การนับไฟล์ปลายทางเป็นหลักฐานที่ตรงกว่า
+
+ไม่รัน 07 ซ้ำเพราะ 3 ตัวที่เคยล้มถูกเก็บไปแล้วในรอบก่อนหน้า
+
+**ค้าง**
+- **870 replicon ที่ป้ายว่า chromosome แต่ core gene = 0** สคริปต์ขึ้น
+  `<< น่าสงสัย` ให้เอง ยังไม่ได้ดูว่าคืออะไร — เป็น 2.3% ของโครโมโซมทั้งหมด
+  ถ้ามันคือ megaplasmid ที่ assembly report ติดป้ายผิด แปลว่าชุดนี้มี label noise
+  ฝั่ง negative ที่ยังไม่ได้ประเมิน
+- `cmd_merge` อ่าน `.tbl` 34,824 ไฟล์ (1.4 GB) โดย **ไม่พิมพ์อะไรเลย** 5 นาที
+  41 วินาที ดูเหมือนจ็อบค้าง · TotalCPU 39.6 วิ บน wall 5:46 = 11.4% CPU
+  [วัด `sacct`] คือติด I/O ของไฟล์เล็กจำนวนมาก ไม่ใช่ CPU · ควรใส่ progress
+  ทุก N ไฟล์ ตอน v3 เต็มสเกล (65,691 asm) มันจะเงียบนานกว่านี้อีกเท่าตัว
+- `_core_gene_qc.py:157` ขึ้น `DtypeWarning: Columns (7) have mixed types`
+  ตอนอ่าน `replicons.csv` — คอลัมน์ที่ 7 คือ `label` ซึ่งว่างสำหรับ unknown
+  ยังไม่ได้ตั้ง dtype ให้ชัด
+- ขั้นต่อไปคือ `08b_sketch.sh` แล้ว `09_cluster_build.sh` (ต้องใช้
+  `AUDIT_WARN_ONLY=1` เพราะ `stratify_by: [genus, size]` ยังไม่ implement)
