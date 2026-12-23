@@ -164,9 +164,10 @@ time limit ตัด
 ### `pipeline/step06_split.py`
 **ทำอะไร** แบ่ง train/validation/test ระดับ cluster ด้วย greedy quota fill ตามชนิด
 ของ cluster และ genus
-**ทำงานยังไง** ถ้า `max_plasmids_per_cluster` ไม่เป็น null **ทิ้งพลาสมิดที่ไม่ใช่
-ตัวแทนของ cluster ออกจากชุดข้อมูลเลย** (สุ่มตัวแทนด้วย `random_seed` ไม่เอาตัวที่ยาวสุด
-เพราะจะกวาดพลาสมิดเล็กทิ้ง) · ถ้า `keep_assembly_together: true` รวม cluster ที่แชร์ assembly เป็น
+**ทำงานยังไง** ถ้า `dedup_plasmids: true` อ่าน `reports/similarity_pairs<tag>.csv`
+แล้ว**ทิ้งพลาสมิดที่ linked กับตัวที่เก็บไปแล้ว** ไล่จากตัวยาวที่สุด (กฎของ CD-HIT
+ไม่ใช่ลบทั้ง component) · พลาสมิดที่เหลือได้ `split_group_id = replicon_id` ของตัวเอง
+ไม่ใช่ `cluster_id` เพราะไม่มีคู่ที่ linked เหลือให้ต้องมัดรวมแล้ว · ถ้า `keep_assembly_together: true` รวม cluster ที่แชร์ assembly เป็น
 `split_group_id` เดียว · แบ่ง bucket เป็น chromosome-only / plasmid-only / mixed
 · **ถ้า `stratify_by` ถูกตั้ง จะเทโควตารอบเดียวรายสกุลทั้งคลัง ไม่แยก bucket**
 (relative deficit ของสกุลนั้นก่อน tie-break ด้วย deficit ของทั้งคลัง — กฎเดียวกับทางเดิม ต่างแค่ไม่แบ่ง bucket) · ถ้าไม่ตั้ง
@@ -175,15 +176,16 @@ time limit ตัด
 **ต้องระวัง** `cluster_weight` ตอน `balance_by: fragment_count` **clip ด้วย
 `fragments.max_per_replicon` แล้ว** ไม่ใช่ `length // min_fragment_length` ล้วน
 (ของเดิมทำให้โครโมโซม 5 Mb นับเป็น 5,000 ทั้งที่ปล่อยจริง 8) ·
-`max_plasmids_per_cluster: 1` ใน `config_v3.yaml` **ลดพลาสมิดจาก
-35,531 เหลือ 17,969** — ตัวเลขพลาสมิดในรายงานหลังขั้นนี้จึงไม่ตรงกับ `replicons.csv`
-ต้องเป็น 1 เท่านั้น ที่ 2 ก้อนใหญ่สุดเด้งกลับไป 11.9% · โครโมโซมไม่ถูก dedup ·
+`dedup_plasmids: true` ใน `config_v3.yaml` **ลดพลาสมิดจาก 35,531
+เหลือ 20,149** — ตัวเลขพลาสมิดในรายงานหลังขั้นนี้จึงไม่ตรงกับ `replicons.csv` ·
+**ขั้นนี้พึ่ง output ของ step05 ที่อยู่ใน `reports/` ไม่ใช่ `metadata_dir`** ถ้าไฟล์
+ไม่มีจะ raise · โครโมโซมไม่ถูก dedup และยังมัดรวมตาม cluster เหมือนเดิม ·
 `weight = length // min_fragment_length` ไม่รู้จัก `max_per_replicon`
 genus TVD ในรายงานของขั้นนี้ยังเป็น **ค่าประมาณ** gate จริงต้องดูผลจาก
 `_audit_gates.py` ซึ่งวัดบนจำนวน fragment จริง ·
 genus คือคำแรกของ `organism_name` ไม่ใช่ taxonomy จริง · log ที่บอกว่า assembly ข้าม
 split เป็นเรื่อง "expected" ล้าสมัยสำหรับ v2 ที่ตั้งใจให้เป็น 0
-**แก้ล่าสุด** `5b67fbf` 2026-12-24 — weight รู้จัก cap 8 และเทโควตารายสกุลรอบเดียว
+**แก้ล่าสุด** `PENDING` 2026-12-24 — dedup พลาสมิดแบบ CD-HIT ทีละคู่ แทนการลบทั้ง component
 ให้ไปกองที่ split เดียว
 
 ### `pipeline/step07_fragments.py`

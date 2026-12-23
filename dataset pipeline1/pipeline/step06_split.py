@@ -14,6 +14,7 @@ splits close to the balance of the corpus without touching the corpus itself.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -69,48 +70,58 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     if abs(total_ratio - 1.0) > 1e-6:
         raise ValueError(f"split ratios must sum to 1.0, got {total_ratio}")
 
-    # ------------------------------------ dedup: one plasmid per cluster
-    # Plasmids move between genera, so holding a whole plasmid cluster in one
-    # split does not isolate a lineage - it chains together every assembly
-    # carrying a member of that family. At v3 scale (34,292 assemblies) that
-    # chaining percolated: 7,647 clusters fused into a single split group of
-    # 30,963 replicons spanning 191 genera, 33.9% of the corpus, which then has
-    # to land in one split. genus TVD(train,test) came out 0.533 against a gate
-    # of 0.15, and the GC effect size pointed the opposite way in train
-    # (-0.143) from test (+0.198).
+    # ------------------------------------------- dedup near-identical plasmids
+    # Plasmid families cross genera, so holding a whole plasmid cluster in one
+    # split does not isolate a lineage - it chains every assembly carrying a
+    # member. At v3 scale that chaining percolated: 7,647 clusters fused into
+    # one split group of 30,963 replicons over 191 genera, 33.9% of the corpus,
+    # indivisible, and genus TVD(train,test) came out 0.533 against a 0.15 gate.
     #
-    # Measured on that build, the largest component is 30,963 replicons with
-    # all links, 19,532 with plasmid-plasmid links only, and 953 with
-    # chromosome-chromosome links only: the plasmid links are the chain.
+    # Removing the near-duplicates instead leaves nothing to co-assign. But the
+    # unit has to be the PAIR, not the cluster. Clusters here are single-linkage
+    # components, so cluster_000469 holds 3,037 plasmids from 1,033 bp to
+    # 490,750 bp across 71 genera - A links B links C with A and C nothing
+    # alike. Keeping one member of that would delete the Enterobacteriaceae
+    # resistance plasmids almost entirely: 3,036 of 17,562 dropped plasmids
+    # came from that one cluster.
     #
-    # Deduplicating removes the near-duplicates rather than co-assigning them.
-    # With one representative per plasmid cluster there is no second copy left
-    # to straddle a split, so the rule that caused the chaining is not needed.
-    # The cap has to be 1: at 2 the largest group returns to 6,945 (11.9%), so
-    # the percolation threshold sits between the two.
-    #
-    # Chromosomes are kept whole on purpose. They are inherited vertically,
-    # their clusters stay inside one genus, and co-assigning them costs
-    # nothing (largest group 953). Deduplicating them would drop 73% of them
-    # and leave 24,885 assemblies with no chromosome at all.
-    cap = cfg["split"].get("max_plasmids_per_cluster")
-    if cap is not None:
-        cap = int(cap)
-        is_plasmid = usable["replicon_type"].eq("plasmid")
-        n_before = int(is_plasmid.sum())
-        # A random representative, not the longest. Longest-wins would strip the
-        # small ColE1 / rolling-circle plasmids out of precisely the clusters
-        # that have several members, which is the group random_length fragments
-        # were introduced to keep.
-        shuffled = usable[is_plasmid].sample(frac=1.0,
-                                             random_state=int(cfg["random_seed"]))
-        keep_ids = set(shuffled.groupby("cluster_id").head(cap)["replicon_id"])
-        usable = usable[~is_plasmid | usable["replicon_id"].isin(keep_ids)].copy()
-        n_after = int(usable["replicon_type"].eq("plasmid").sum())
-        logger.info("plasmid dedup: %d -> %d plasmids (<=%d per cluster, %d dropped)",
-                    n_before, n_after, cap, n_before - n_after)
-        slog.record(f"plasmid dedup (<={cap} per cluster)", n_before, n_after,
-                    "near-identical plasmids removed, not co-assigned")
+    # So this is CD-HIT's actual rule: walk the plasmids longest first, keep one
+    # unless it is directly linked to something already kept. The invariant is
+    # the one that matters - no two kept plasmids are linked - and it holds
+    # without touching anything a link does not reach. Measured: 20,149 kept
+    # (56.7%) against 17,969 for whole-cluster removal, 738 of them from
+    # cluster_000469 over 46 genera, and the largest split group still 0.68%.
+    dedup = bool(cfg["split"].get("dedup_plasmids", False))
+    if dedup:
+        pairs_path = path_for(cfg, "reports_dir") / f"similarity_pairs{tag}.csv"
+        if not pairs_path.exists():
+            raise FileNotFoundError(
+                f"split.dedup_plasmids needs {pairs_path}, which step 5 writes. "
+                f"Run step 5 before step 6, or set dedup_plasmids: false.")
+        pairs = pd.read_csv(pairs_path)
+        plasmids = usable[usable["replicon_type"].eq("plasmid")]
+        pl_ids = set(plasmids["replicon_id"])
+        linked = pairs[pairs["linked"].astype(bool)
+                       & pairs["replicon_id_a"].isin(pl_ids)
+                       & pairs["replicon_id_b"].isin(pl_ids)]
+        adj: dict[str, set] = defaultdict(set)
+        for a, b in zip(linked["replicon_id_a"], linked["replicon_id_b"]):
+            adj[a].add(b)
+            adj[b].add(a)
+        kept: set = set()
+        removed: set = set()
+        for rid in plasmids.sort_values(["length", "replicon_id"],
+                                        ascending=[False, True])["replicon_id"]:
+            if rid in removed:
+                continue
+            kept.add(rid)
+            removed |= (adj[rid] - kept)
+        usable = usable[usable["replicon_type"].ne("plasmid")
+                        | usable["replicon_id"].isin(kept)].copy()
+        logger.info("plasmid dedup: %d -> %d plasmids (%d dropped, %d linked pairs)",
+                    len(pl_ids), len(kept), len(pl_ids) - len(kept), len(linked))
+        slog.record("plasmid dedup", len(pl_ids), len(kept),
+                    "greedy longest-first; no two kept plasmids are linked")
 
     # --------------------------------------- optional: keep assemblies intact
     # The instruction's split unit is the parent replicon / cluster, so by
@@ -118,7 +129,15 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     # splits - they are different molecules carrying different labels, so this
     # is not fragment-level leakage. Some designs prefer the stricter rule that
     # no strain contributes sequence to more than one split; that is this flag.
-    usable["split_group_id"] = usable["cluster_id"]
+    # A deduplicated plasmid is its own split group. No two of them are linked,
+    # so there is no redundancy left for co-assignment to guard against, and
+    # co-assigning them by cluster is exactly what chained the corpus.
+    if dedup:
+        usable["split_group_id"] = np.where(usable["replicon_type"].eq("plasmid"),
+                                            usable["replicon_id"],
+                                            usable["cluster_id"])
+    else:
+        usable["split_group_id"] = usable["cluster_id"]
     if bool(cfg["split"].get("keep_assembly_together", False)):
         parent: dict[str, str] = {}
 
