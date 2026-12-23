@@ -60,6 +60,49 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     if abs(total_ratio - 1.0) > 1e-6:
         raise ValueError(f"split ratios must sum to 1.0, got {total_ratio}")
 
+    # ------------------------------------ dedup: one plasmid per cluster
+    # Plasmids move between genera, so holding a whole plasmid cluster in one
+    # split does not isolate a lineage - it chains together every assembly
+    # carrying a member of that family. At v3 scale (34,292 assemblies) that
+    # chaining percolated: 7,647 clusters fused into a single split group of
+    # 30,963 replicons spanning 191 genera, 33.9% of the corpus, which then has
+    # to land in one split. genus TVD(train,test) came out 0.533 against a gate
+    # of 0.15, and the GC effect size pointed the opposite way in train
+    # (-0.143) from test (+0.198).
+    #
+    # Measured on that build, the largest component is 30,963 replicons with
+    # all links, 19,532 with plasmid-plasmid links only, and 953 with
+    # chromosome-chromosome links only: the plasmid links are the chain.
+    #
+    # Deduplicating removes the near-duplicates rather than co-assigning them.
+    # With one representative per plasmid cluster there is no second copy left
+    # to straddle a split, so the rule that caused the chaining is not needed.
+    # The cap has to be 1: at 2 the largest group returns to 6,945 (11.9%), so
+    # the percolation threshold sits between the two.
+    #
+    # Chromosomes are kept whole on purpose. They are inherited vertically,
+    # their clusters stay inside one genus, and co-assigning them costs
+    # nothing (largest group 953). Deduplicating them would drop 73% of them
+    # and leave 24,885 assemblies with no chromosome at all.
+    cap = cfg["split"].get("max_plasmids_per_cluster")
+    if cap is not None:
+        cap = int(cap)
+        is_plasmid = usable["replicon_type"].eq("plasmid")
+        n_before = int(is_plasmid.sum())
+        # A random representative, not the longest. Longest-wins would strip the
+        # small ColE1 / rolling-circle plasmids out of precisely the clusters
+        # that have several members, which is the group random_length fragments
+        # were introduced to keep.
+        shuffled = usable[is_plasmid].sample(frac=1.0,
+                                             random_state=int(cfg["random_seed"]))
+        keep_ids = set(shuffled.groupby("cluster_id").head(cap)["replicon_id"])
+        usable = usable[~is_plasmid | usable["replicon_id"].isin(keep_ids)].copy()
+        n_after = int(usable["replicon_type"].eq("plasmid").sum())
+        logger.info("plasmid dedup: %d -> %d plasmids (<=%d per cluster, %d dropped)",
+                    n_before, n_after, cap, n_before - n_after)
+        slog.record(f"plasmid dedup (<={cap} per cluster)", n_before, n_after,
+                    "near-identical plasmids removed, not co-assigned")
+
     # --------------------------------------- optional: keep assemblies intact
     # The instruction's split unit is the parent replicon / cluster, so by
     # default an assembly's chromosome and its plasmids may land in different

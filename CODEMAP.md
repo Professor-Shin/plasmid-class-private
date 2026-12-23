@@ -164,17 +164,22 @@ time limit ตัด
 ### `pipeline/step06_split.py`
 **ทำอะไร** แบ่ง train/validation/test ระดับ cluster ด้วย greedy quota fill ตามชนิด
 ของ cluster และ genus
-**ทำงานยังไง** ถ้า `keep_assembly_together: true` รวม cluster ที่แชร์ assembly เป็น
+**ทำงานยังไง** ถ้า `max_plasmids_per_cluster` ไม่เป็น null **ทิ้งพลาสมิดที่ไม่ใช่
+ตัวแทนของ cluster ออกจากชุดข้อมูลเลย** (สุ่มตัวแทนด้วย `random_seed` ไม่เอาตัวที่ยาวสุด
+เพราะจะกวาดพลาสมิดเล็กทิ้ง) · ถ้า `keep_assembly_together: true` รวม cluster ที่แชร์ assembly เป็น
 `split_group_id` เดียว · แบ่ง bucket เป็น chromosome-only / plasmid-only / mixed
 แล้วเติมโควตาแยกต่อ bucket · `stratify_by: genus` ใช้ deficit ของ stratum ก่อน
 แล้วใช้ deficit ของ bucket เป็น tie-break · ตรวจ leak แล้ว raise ถ้า cluster
 อยู่มากกว่าหนึ่ง split
-**ต้องระวัง** `weight = length // min_fragment_length` ไม่รู้จัก `max_per_replicon`
+**ต้องระวัง** `max_plasmids_per_cluster: 1` ใน `config_v3.yaml` **ลดพลาสมิดจาก
+35,531 เหลือ 17,969** — ตัวเลขพลาสมิดในรายงานหลังขั้นนี้จึงไม่ตรงกับ `replicons.csv`
+ต้องเป็น 1 เท่านั้น ที่ 2 ก้อนใหญ่สุดเด้งกลับไป 11.9% · โครโมโซมไม่ถูก dedup ·
+`weight = length // min_fragment_length` ไม่รู้จัก `max_per_replicon`
 โควตา 70/15/15 จึงคิดจากความยาว ไม่ใช่จำนวน fragment จริงหลัง cap 8 — `actual_fragment_ratio`
 และ genus TVD ในรายงานนี้เป็น **ค่าประมาณ** gate จริงต้องดูผลจาก `_audit_gates.py` ·
 genus คือคำแรกของ `organism_name` ไม่ใช่ taxonomy จริง · log ที่บอกว่า assembly ข้าม
 split เป็นเรื่อง "expected" ล้าสมัยสำหรับ v2 ที่ตั้งใจให้เป็น 0
-**แก้ล่าสุด** `8872304` 2026-12-11 — กระจาย genus ข้าม train/val/test แทนที่จะปล่อย
+**แก้ล่าสุด** `PENDING` 2026-12-24 — dedup พลาสมิดตัวแทนเดียวต่อ cluster แทนการบังคับ cluster ไม่ข้าม split
 ให้ไปกองที่ split เดียว
 
 ### `pipeline/step07_fragments.py`
@@ -383,18 +388,18 @@ PREP กับ MERGE เป็นงานเธรดเดียว ให้ 
 ### `server/09_cluster_build.sh`
 **ทำอะไร** สร้างชุดข้อมูล: cluster → split → fragment (step 4–7) แล้วรัน audit gates
 **ทำงานยังไง** `resolve_meta_dir` + `resolve_dataset_dir` แล้ว
-`run_pipeline.py --steps 4 5 6 7` แล้ว `_audit_gates.py --dataset-dir "$DATASET_OUT_DIR"
+`run_pipeline.py --steps ${PIPELINE_STEPS:-4 5 6 7}` แล้ว `_audit_gates.py --dataset-dir "$DATASET_OUT_DIR"
 --replicons "$META_DIR/replicons.csv" --min-test-plasmid-replicons ${MIN_TEST_PLASMID_REPLICONS:-300}` ·
 `AUDIT_WARN_ONLY=1` เพิ่ม `--warn-only`
 **Slurm** cpu / cpu40h / 4 cpu / 128G / 24:00:00
-**ต้องระวัง** ลำดับ 07 → 08 ครบสามโหมด → 08b ครบ → 09 · ผลลง `$DATASET_OUT_DIR`
+**ต้องระวัง** `PIPELINE_STEPS="6 7"` ข้าม cluster ได้เมื่อ `clusters*.csv` ยังใช้ได้ ประหยัด pairwise ~3 ชม. แต่ถ้าแตะ step04/05 แล้วลืมถอดออกจะได้ cluster เก่าเงียบ ๆ · ลำดับ 07 → 08 ครบสามโหมด → 08b ครบ → 09 · ผลลง `$DATASET_OUT_DIR`
 ซึ่งมาจาก config ไม่ใช่ `$DATASET_DIR` (v1) · ที่ N เล็ก gate
 `MIN_TEST_PLASMID_REPLICONS` (300) จะไม่ผ่าน (เริ่มผ่านที่ N ~3,500–4,000) ·
 `stratify_by` **implement แล้ว** (`step06_split.py:130,147-155`) รับสตริงตัวเดียว
 ถ้าใส่ลิสต์จะ raise ที่บรรทัด 131 · `config_v3.yaml` ตั้ง `"genus"` ไว้แล้ว จึง
 **ไม่ต้องใส่ `AUDIT_WARN_ONLY=1` ล่วงหน้า** ให้ดู gate ของจริง ·
 **`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก** อย่าเอา exit code ไปสรุปว่าผ่าน
-**แก้ล่าสุด** `4d6a3a9` 2026-12-23 — ลบข้ออ้างผิดว่า `stratify_by` ยังไม่ implement
+**แก้ล่าสุด** `PENDING` 2026-12-24 — ให้เลือก step ที่จะรันผ่าน `PIPELINE_STEPS`
 `data/metadata/replicons.csv` ตายตัวให้ audit มาใช้ `resolve_dataset_dir` กับ
 `resolve_meta_dir` แทน เพราะพอ config ขยับไป v3 build เขียน `dataset_v3`
 แต่ audit ไปตรวจ `dataset_v2` ของเดิมแล้วรายงานว่าผ่าน

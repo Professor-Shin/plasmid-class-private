@@ -56,7 +56,10 @@ resolve_meta_dir
 resolve_dataset_dir
 
 cd "$PROJECT/dataset pipeline1"
-srun python -u run_pipeline.py --config "$DATASET_CONFIG" --steps 4 5 6 7
+# PIPELINE_STEPS ตั้งทับได้เมื่อรันซ้ำโดยที่ขั้นต้นน้ำไม่เปลี่ยน เช่นแก้เฉพาะ
+# กฎการแบ่งใน step06 ซึ่ง clusters*.csv ของเดิมยังใช้ได้ -> PIPELINE_STEPS="6 7"
+# ประหยัด pairwise ของ step05 ที่วัดได้ ~3 ชม. ที่สเกล v3
+srun python -u run_pipeline.py --config "$DATASET_CONFIG" --steps ${PIPELINE_STEPS:-4 5 6 7}
 cd "$PROJECT"
 
 banner "09 audit gates"
