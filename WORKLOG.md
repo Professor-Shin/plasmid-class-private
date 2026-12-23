@@ -762,3 +762,29 @@ replicons.csv` ก่อนเพื่อ derive จากศูนย์ แ�
 ต้นเหตุของความผิดคือยกข้อความจากรายการค้างเก่ามาใช้ต่อโดยไม่เปิดโค้ดตรวจ
 
 **ค้าง** ไม่มี · 09 รอบนี้รันโดยไม่ใส่ `AUDIT_WARN_ONLY`
+
+## 2026-12-23 · MERGE รอบสองยืนยันกฎ shattered แล้วส่ง 09
+
+**ทำอะไร** รัน 08 MERGE ใหม่จาก `replicons.pre_qc.csv` ด้วยโค้ดที่มีกฎ shattered
+(job 441406) แล้วส่ง `09_cluster_build.sh` ต่อ (job 441409) ด้วย
+`DATASET_CONFIG=config_v3.yaml`
+
+**ผล** [วัด `server/logs/label-qc-441406_*.out`]
+- `assembly ที่แตกเป็นชิ้น 6 -> 138 replicons ถูกกันออก` **ตรงกับที่คำนวณ
+  ล่วงหน้าไว้ทุกตัว** ก่อนรัน
+- chromid เหลือ **737** จากเดิม 770 เพราะ 33 ตัวอยู่ใน assembly ที่แตก
+  (Legionella 12 + GCF_900637875.1 14 + GCF_963360705.1 7 = 33) [ถอด 770−33]
+  เลขสองชุดนี้ตรงกันพอดีจึงเป็นการตรวจทานกันเองได้
+- 09 step4: chromosome/plasmid เหลือ **72,638** = 72,743 − 105 (138 shattered
+  ลบส่วนที่เป็น chromid อยู่แล้ว 33) [ถอด] · eligible เข้า cluster **72,493**
+  หลังตัด 145 ตัวที่สั้นกว่า 1,000 bp
+- **sketch cache ใช้ได้ทั้งหมด** `Sketching 0 replicons (72493 served from
+  cache)` โหลด 72,596 sketch จาก 41 chunk ใน 20 วินาที — 08b ตัดเวลา
+  sketching ~9.1 ชม. ออกจากขั้นนี้ได้จริง
+
+**ทำไม** ส่ง 09 **โดยไม่ใส่ `AUDIT_WARN_ONLY`** เพราะ `stratify_by` implement แล้ว
+(ดูรายการก่อนหน้า) ถ้า gate ตกอยากให้มันตกจริง ขั้นนี้แช่แข็ง split
+
+**ค้าง** pairwise clustering ประเมินเวลาไม่ได้ (เพดาน 24 ชม.) · ต้องอ่าน gate
+ทั้ง 5 ข้อเมื่อจบ · แล้วตั้ง `esm.shards` ใน `config_v3_server.yaml`
+ตามจำนวน fragment ที่ 09 พิมพ์ ก่อนรัน 20
