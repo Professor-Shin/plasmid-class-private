@@ -31,7 +31,16 @@ def cluster_weight(group: pd.DataFrame, cfg: dict) -> int:
         return len(group)
     if basis == "bases":
         return int(group["length"].sum())
-    return int((group["length"] // min_fragment_length(cfg)).sum())
+    # fragment_count has to respect fragments.max_per_replicon, because step 7
+    # does. Without the cap a 5-Mb chromosome counts 5,000 while it will emit
+    # at most 8, so the quota is filled by length and the realised split is not
+    # the planned one: measured on the v3 build, genus TVD came out 0.20 with
+    # the uncapped weight and 0.17 with this one, everything else equal.
+    per = group["length"] // min_fragment_length(cfg)
+    cap = int((cfg.get("fragments") or {}).get("max_per_replicon", 0) or 0)
+    if cap > 0:
+        per = per.clip(upper=cap)
+    return int(per.sum())
 
 
 def run(cfg: dict | None = None) -> pd.DataFrame:
@@ -175,7 +184,45 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
         raise ValueError(f"split.stratify_by={strat_by!r} is not a cluster column; "
                          f"available: {sorted(cdf.columns)}")
 
-    for bucket, bdf in cdf.groupby("bucket", sort=True):
+    # With stratify_by set, the fill runs once over the whole corpus with the
+    # genus as the unit. Splitting it per bucket first halves the granularity
+    # each genus has to work with - its chromosome-only groups and its mixed
+    # groups get rounded to 70/15/15 independently - and that rounding is what
+    # is left of the distance once the giant component is gone. Measured on the
+    # v3 build: 0.1655 filling per bucket, 0.1385 filling once, with the class
+    # balance unchanged (positive rate 0.319 / 0.289 / 0.281 against
+    # 0.312 / 0.289 / 0.315). The gate wants < 0.15, so the difference decides it.
+    #
+    # Without stratify_by the per-bucket fill stays exactly as it was, which is
+    # what v1 and v2 were built with.
+    if strat_by is not None:
+        total_w = int(cdf["weight"].sum())
+        order = cdf.groupby(strat_by)["weight"].sum().sort_values(
+            ascending=False, kind="mergesort")
+        filled = {s: 0 for s in SPLITS}
+        for key in order.index:
+            sdf = cdf[cdf[strat_by] == key].sort_values(
+                ["weight", "split_group_id"], ascending=[False, True], kind="mergesort")
+            s_total = int(sdf["weight"].sum())
+            s_quota = {s: ratios[s] * s_total for s in SPLITS}
+            s_filled = {s: 0 for s in SPLITS}
+            for row in sdf.itertuples(index=False):
+                # Absolute deficit, not relative: a genus holding one group has
+                # every relative deficit still at 1.0, so only the absolute one
+                # says anything, and it sends that group to train - which is
+                # where 70% of the corpus belongs anyway.
+                target = max(SPLITS, key=lambda s: (s_quota[s] - s_filled[s],
+                                                    -SPLITS.index(s)))
+                assignment[row.split_group_id] = target
+                s_filled[target] += int(row.weight)
+                filled[target] += int(row.weight)
+        logger.info("stratified fill: %d strata, %d groups, weight=%d -> %s",
+                    len(order), len(cdf), total_w, filled)
+        cdf_iter = []
+    else:
+        cdf_iter = list(cdf.groupby("bucket", sort=True))
+
+    for bucket, bdf in cdf_iter:
         bdf = bdf.sort_values("split_group_id", kind="mergesort")
         order = rng.permutation(len(bdf))
         bdf = bdf.iloc[order]
@@ -221,6 +268,11 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
                     bucket, len(bdf), total_w,
                     len(strata) if strat_by else "-",
                     {s: filled[s] for s in SPLITS})
+
+    missing = set(cdf["split_group_id"]) - set(assignment)
+    if missing:
+        raise RuntimeError(f"{len(missing)} split groups were never assigned, "
+                           f"e.g. {sorted(missing)[:3]}")
 
     usable["split"] = usable["split_group_id"].map(assignment)
     cdf["split"] = cdf["split_group_id"].map(assignment)

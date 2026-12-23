@@ -168,18 +168,22 @@ time limit ตัด
 ตัวแทนของ cluster ออกจากชุดข้อมูลเลย** (สุ่มตัวแทนด้วย `random_seed` ไม่เอาตัวที่ยาวสุด
 เพราะจะกวาดพลาสมิดเล็กทิ้ง) · ถ้า `keep_assembly_together: true` รวม cluster ที่แชร์ assembly เป็น
 `split_group_id` เดียว · แบ่ง bucket เป็น chromosome-only / plasmid-only / mixed
-แล้วเติมโควตาแยกต่อ bucket · `stratify_by: genus` ใช้ deficit ของ stratum ก่อน
-แล้วใช้ deficit ของ bucket เป็น tie-break · ตรวจ leak แล้ว raise ถ้า cluster
+· **ถ้า `stratify_by` ถูกตั้ง จะเทโควตารอบเดียวรายสกุลทั้งคลัง ไม่แยก bucket**
+(absolute deficit ของสกุลนั้น tie-break ด้วยลำดับ train/val/test) · ถ้าไม่ตั้ง
+ใช้ทางเดิมคือเทแยกต่อ bucket ด้วย relative deficit — v1/v2 เดินทางนั้น · ตรวจ leak แล้ว raise ถ้า cluster
 อยู่มากกว่าหนึ่ง split
-**ต้องระวัง** `max_plasmids_per_cluster: 1` ใน `config_v3.yaml` **ลดพลาสมิดจาก
+**ต้องระวัง** `cluster_weight` ตอน `balance_by: fragment_count` **clip ด้วย
+`fragments.max_per_replicon` แล้ว** ไม่ใช่ `length // min_fragment_length` ล้วน
+(ของเดิมทำให้โครโมโซม 5 Mb นับเป็น 5,000 ทั้งที่ปล่อยจริง 8) ·
+`max_plasmids_per_cluster: 1` ใน `config_v3.yaml` **ลดพลาสมิดจาก
 35,531 เหลือ 17,969** — ตัวเลขพลาสมิดในรายงานหลังขั้นนี้จึงไม่ตรงกับ `replicons.csv`
 ต้องเป็น 1 เท่านั้น ที่ 2 ก้อนใหญ่สุดเด้งกลับไป 11.9% · โครโมโซมไม่ถูก dedup ·
 `weight = length // min_fragment_length` ไม่รู้จัก `max_per_replicon`
-โควตา 70/15/15 จึงคิดจากความยาว ไม่ใช่จำนวน fragment จริงหลัง cap 8 — `actual_fragment_ratio`
-และ genus TVD ในรายงานนี้เป็น **ค่าประมาณ** gate จริงต้องดูผลจาก `_audit_gates.py` ·
+genus TVD ในรายงานของขั้นนี้ยังเป็น **ค่าประมาณ** gate จริงต้องดูผลจาก
+`_audit_gates.py` ซึ่งวัดบนจำนวน fragment จริง ·
 genus คือคำแรกของ `organism_name` ไม่ใช่ taxonomy จริง · log ที่บอกว่า assembly ข้าม
 split เป็นเรื่อง "expected" ล้าสมัยสำหรับ v2 ที่ตั้งใจให้เป็น 0
-**แก้ล่าสุด** `fc80a9d` 2026-12-24 — dedup พลาสมิดตัวแทนเดียวต่อ cluster แทนการบังคับ cluster ไม่ข้าม split
+**แก้ล่าสุด** `PENDING` 2026-12-24 — weight รู้จัก cap 8 และเทโควตารายสกุลรอบเดียว
 ให้ไปกองที่ split เดียว
 
 ### `pipeline/step07_fragments.py`
