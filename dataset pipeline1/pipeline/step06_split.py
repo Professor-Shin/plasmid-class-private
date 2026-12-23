@@ -20,10 +20,45 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .step07_fragments import fragment_offsets, random_windows, replicon_rng
 from .utils import (StageLog, get_logger, load_config, min_fragment_length, path_for,
                     report_tag, update_manifest)
 
 SPLITS = ("train", "validation", "test")
+
+
+def expected_fragment_counts(lengths, replicon_ids, cfg: dict) -> np.ndarray:
+    """How many fragments step 7 will emit for each replicon - exactly.
+
+    ``step07.random_windows`` tiles a replicon with windows drawn from an RNG
+    seeded by the replicon id alone, so the count depends only on (random_seed,
+    replicon_id, length) and nothing the split does. Replaying it here costs a
+    few seconds and is exact; checked against the 441763 build it reproduced
+    378,593 of the 378,592 fragments written, every replicon matching.
+
+    Estimating it instead is what broke the quota. ``length // 1000`` capped at
+    8 calls a 40-kb plasmid 8 fragments when the mean drawn window is 21.5 kb
+    and it emits 2: on that build it was right for only 74% of replicons and
+    over-counted plasmids by 1.8x (7.4 against 4.14), so the fill balanced a
+    corpus that was not the one step 7 produced.
+    """
+    fcfg = cfg["fragments"]
+    cap = int(fcfg.get("max_per_replicon", 0) or 0)
+    if fcfg.get("mode") == "random_length":
+        lcfg = fcfg.get("length_sampling") or {}
+        lmin, lmax = int(lcfg.get("min", 1000)), int(lcfg.get("max", 100000))
+        dist = str(lcfg.get("dist", "log_uniform"))
+        seed = int(cfg.get("random_seed", 42))
+        n = np.array([len(random_windows(int(L), replicon_rng(seed, str(r)),
+                                         lmin, lmax, dist))
+                      for L, r in zip(lengths, replicon_ids)], dtype=np.int64)
+    else:
+        fl = int(fcfg["length"])
+        step = int(fcfg.get("step", fl))
+        drop = bool(fcfg.get("drop_last_partial", True))
+        n = np.array([len(fragment_offsets(int(L), fl, step, drop)) for L in lengths],
+                     dtype=np.int64)
+    return np.minimum(n, cap) if cap > 0 else n
 
 
 def cluster_weight(group: pd.DataFrame, cfg: dict) -> int:
@@ -32,16 +67,7 @@ def cluster_weight(group: pd.DataFrame, cfg: dict) -> int:
         return len(group)
     if basis == "bases":
         return int(group["length"].sum())
-    # fragment_count has to respect fragments.max_per_replicon, because step 7
-    # does. Without the cap a 5-Mb chromosome counts 5,000 while it will emit
-    # at most 8, so the quota is filled by length and the realised split is not
-    # the planned one: measured on the v3 build, genus TVD came out 0.20 with
-    # the uncapped weight and 0.17 with this one, everything else equal.
-    per = group["length"] // min_fragment_length(cfg)
-    cap = int((cfg.get("fragments") or {}).get("max_per_replicon", 0) or 0)
-    if cap > 0:
-        per = per.clip(upper=cap)
-    return int(per.sum())
+    return int(group["expected_fragments"].sum())
 
 
 def run(cfg: dict | None = None) -> pd.DataFrame:
@@ -152,18 +178,29 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
             if ra != rb:
                 parent[max(ra, rb)] = min(ra, rb)
 
-        for cid in usable["cluster_id"].unique():
-            parent.setdefault(cid, cid)
+        # Merge the groups set just above, NOT cluster_id. Reading cluster_id
+        # here threw the deduplicated plasmids back into their clusters and
+        # rebuilt the giant component: run 441763 came out with a group holding
+        # 20.09% of the replicons and genus TVD 0.378. With dedup off the two
+        # are the same column, so v1 and v2 are unaffected.
+        for gid in usable["split_group_id"].unique():
+            parent.setdefault(gid, gid)
         for _, grp in usable.groupby("assembly_accession", sort=True):
-            cids = sorted(set(grp["cluster_id"]))
-            for other in cids[1:]:
-                union(cids[0], other)
-        usable["split_group_id"] = [find(c) for c in usable["cluster_id"]]
-        logger.info("keep_assembly_together: %d clusters merged into %d split groups",
-                    usable["cluster_id"].nunique(), usable["split_group_id"].nunique())
+            gids = sorted(set(grp["split_group_id"]))
+            for other in gids[1:]:
+                union(gids[0], other)
+        n_before = usable["split_group_id"].nunique()
+        usable["split_group_id"] = [find(g) for g in usable["split_group_id"]]
+        logger.info("keep_assembly_together: %d groups merged into %d split groups",
+                    n_before, usable["split_group_id"].nunique())
 
     # ------------------------------------------------- describe every cluster
     usable["genus"] = usable["organism_name"].astype(str).str.split().str[0]
+    usable["expected_fragments"] = expected_fragment_counts(
+        usable["length"].to_numpy(), usable["replicon_id"].to_numpy(), cfg)
+    logger.info("expected fragments: %d over %d replicons (%.2f per replicon)",
+                int(usable["expected_fragments"].sum()), len(usable),
+                float(usable["expected_fragments"].mean()))
     rows = []
     for cid, group in usable.groupby("split_group_id", sort=True):
         types = set(group["replicon_type"])
