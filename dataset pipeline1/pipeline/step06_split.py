@@ -117,6 +117,7 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     # without touching anything a link does not reach. Measured: 20,149 kept
     # (56.7%) against 17,969 for whole-cluster removal, 738 of them from
     # cluster_000469 over 46 genera, and the largest split group still 0.68%.
+    usable["raw_cluster_id"] = usable["cluster_id"]
     dedup = bool(cfg["split"].get("dedup_plasmids", False))
     if dedup:
         pairs_path = path_for(cfg, "reports_dir") / f"similarity_pairs{tag}.csv"
@@ -148,6 +149,16 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
                     len(pl_ids), len(kept), len(pl_ids) - len(kept), len(linked))
         slog.record("plasmid dedup", len(pl_ids), len(kept),
                     "greedy longest-first; no two kept plasmids are linked")
+        # A kept plasmid is now a cluster of one: nothing else that survived is
+        # linked to it. Saying so in cluster_id keeps every downstream check
+        # meaningful - the leak check here, the audit's cluster gate - without
+        # any of them needing to know that dedup happened. The original
+        # membership stays in raw_cluster_id and in clusters<tag>.csv.
+        is_pl = usable["replicon_type"].eq("plasmid")
+        usable.loc[is_pl, "cluster_id"] = usable.loc[is_pl, "replicon_id"]
+        all_linked = pairs[pairs["linked"].astype(bool)]
+    else:
+        all_linked = None
 
     # --------------------------------------- optional: keep assemblies intact
     # The instruction's split unit is the parent replicon / cluster, so by
@@ -155,15 +166,7 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     # splits - they are different molecules carrying different labels, so this
     # is not fragment-level leakage. Some designs prefer the stricter rule that
     # no strain contributes sequence to more than one split; that is this flag.
-    # A deduplicated plasmid is its own split group. No two of them are linked,
-    # so there is no redundancy left for co-assignment to guard against, and
-    # co-assigning them by cluster is exactly what chained the corpus.
-    if dedup:
-        usable["split_group_id"] = np.where(usable["replicon_type"].eq("plasmid"),
-                                            usable["replicon_id"],
-                                            usable["cluster_id"])
-    else:
-        usable["split_group_id"] = usable["cluster_id"]
+    usable["split_group_id"] = usable["cluster_id"]
     if bool(cfg["split"].get("keep_assembly_together", False)):
         parent: dict[str, str] = {}
 
@@ -344,7 +347,8 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     split_dir = path_for(cfg, "split_dir")
     cols = ["replicon_id", "assembly_accession", "sequence_id", "organism_name",
             "taxid", "species_taxid", "replicon_type", "label", "length",
-            "cluster_id", "split_group_id", "split", "sequence_sha256", "source_fasta"]
+            "cluster_id", "raw_cluster_id", "split_group_id", "split",
+            "sequence_sha256", "source_fasta"]
     for s in SPLITS:
         sub = usable[usable["split"] == s][cols].sort_values("replicon_id")
         sub.to_csv(split_dir / f"{s}_replicons{tag}.csv", index=False)
@@ -361,9 +365,21 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
         raise RuntimeError(f"{n_leaks} clusters were assigned to more than one split")
     if int(usable.groupby("replicon_id")["split"].nunique().max()) > 1:
         raise RuntimeError("a replicon was assigned to more than one split")
+    # The invariant the cluster check only approximates: nothing step 5 called
+    # linked may sit on two sides of the split. Cheap, and it is the statement
+    # the write-up actually makes.
+    if all_linked is not None:
+        where = dict(zip(usable["replicon_id"], usable["split"]))
+        sa = all_linked["replicon_id_a"].map(where)
+        sb = all_linked["replicon_id_b"].map(where)
+        both = sa.notna() & sb.notna()
+        straddle = int((sa[both] != sb[both]).sum())
+        logger.info("linked pairs with both ends in the dataset: %d, straddling a split: %d",
+                    int(both.sum()), straddle)
+        if straddle:
+            raise RuntimeError(f"{straddle} linked replicon pairs straddle a split")
 
     frag_len = min_fragment_length(cfg)
-    usable["expected_fragments"] = usable["length"] // frag_len
     summary_rows = []
     for s in SPLITS:
         sub = usable[usable["split"] == s]
@@ -380,8 +396,8 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
             "plasmids": len(plas),
             "total_bp": int(sub["length"].sum()),
             "expected_fragments": int(sub["expected_fragments"].sum()),
-            "expected_fragments_chromosome": int(chrom["length"].sum() // frag_len) if len(chrom) else 0,
-            "expected_fragments_plasmid": int(plas["length"].sum() // frag_len) if len(plas) else 0,
+            "expected_fragments_chromosome": int(chrom["expected_fragments"].sum()) if len(chrom) else 0,
+            "expected_fragments_plasmid": int(plas["expected_fragments"].sum()) if len(plas) else 0,
         })
     summary = pd.DataFrame(summary_rows)
     total_frag = summary["expected_fragments"].sum()
