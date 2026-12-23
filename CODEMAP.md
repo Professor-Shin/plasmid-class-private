@@ -179,7 +179,7 @@ time limit ตัด
 และ genus TVD ในรายงานนี้เป็น **ค่าประมาณ** gate จริงต้องดูผลจาก `_audit_gates.py` ·
 genus คือคำแรกของ `organism_name` ไม่ใช่ taxonomy จริง · log ที่บอกว่า assembly ข้าม
 split เป็นเรื่อง "expected" ล้าสมัยสำหรับ v2 ที่ตั้งใจให้เป็น 0
-**แก้ล่าสุด** `PENDING` 2026-12-24 — dedup พลาสมิดตัวแทนเดียวต่อ cluster แทนการบังคับ cluster ไม่ข้าม split
+**แก้ล่าสุด** `fc80a9d` 2026-12-24 — dedup พลาสมิดตัวแทนเดียวต่อ cluster แทนการบังคับ cluster ไม่ข้าม split
 ให้ไปกองที่ split เดียว
 
 ### `pipeline/step07_fragments.py`
@@ -399,7 +399,7 @@ PREP กับ MERGE เป็นงานเธรดเดียว ให้ 
 ถ้าใส่ลิสต์จะ raise ที่บรรทัด 131 · `config_v3.yaml` ตั้ง `"genus"` ไว้แล้ว จึง
 **ไม่ต้องใส่ `AUDIT_WARN_ONLY=1` ล่วงหน้า** ให้ดู gate ของจริง ·
 **`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก** อย่าเอา exit code ไปสรุปว่าผ่าน
-**แก้ล่าสุด** `PENDING` 2026-12-24 — ให้เลือก step ที่จะรันผ่าน `PIPELINE_STEPS`
+**แก้ล่าสุด** `fc80a9d` 2026-12-24 — ให้เลือก step ที่จะรันผ่าน `PIPELINE_STEPS`
 `data/metadata/replicons.csv` ตายตัวให้ audit มาใช้ `resolve_dataset_dir` กับ
 `resolve_meta_dir` แทน เพราะพอ config ขยับไป v3 build เขียน `dataset_v3`
 แต่ audit ไปตรวจ `dataset_v2` ของเดิมแล้วรายงานว่าผ่าน
