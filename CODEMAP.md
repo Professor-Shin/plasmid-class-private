@@ -390,8 +390,9 @@ PREP กับ MERGE เป็นงานเธรดเดียว ให้ 
 **ต้องระวัง** ลำดับ 07 → 08 ครบสามโหมด → 08b ครบ → 09 · ผลลง `$DATASET_OUT_DIR`
 ซึ่งมาจาก config ไม่ใช่ `$DATASET_DIR` (v1) · ที่ N เล็ก gate
 `MIN_TEST_PLASMID_REPLICONS` (300) จะไม่ผ่าน (เริ่มผ่านที่ N ~3,500–4,000) ·
-`stratify_by: [genus, size]` ยังไม่ถูก implement ใน `step06_split.py` gate TVD
-จึงคาดว่าจะตก ต้องรันด้วย `AUDIT_WARN_ONLY=1` แล้วอ่านตัวเลขเอง ·
+`stratify_by` **implement แล้ว** (`step06_split.py:130,147-155`) รับสตริงตัวเดียว
+ถ้าใส่ลิสต์จะ raise ที่บรรทัด 131 · `config_v3.yaml` ตั้ง `"genus"` ไว้แล้ว จึง
+**ไม่ต้องใส่ `AUDIT_WARN_ONLY=1` ล่วงหน้า** ให้ดู gate ของจริง ·
 **`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก** อย่าเอา exit code ไปสรุปว่าผ่าน
 **แก้ล่าสุด** `d8141d7` 2026-12-20 — เลิกส่ง `$DATASET_V2_DIR` กับ
 `data/metadata/replicons.csv` ตายตัวให้ audit มาใช้ `resolve_dataset_dir` กับ

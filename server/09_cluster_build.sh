@@ -33,11 +33,14 @@
 #                                  class balance follows biology instead of
 #                                  replicon length (1:35.7 -> 1:2.5)
 #
-# The plan also calls for stratify_by: [genus, size], to stop train and test
-# being drawn from different mixes (v1 genus TVD was 0.639). step06_split.py
-# does not implement it yet and config_v2.yaml does not set it, so expect that
-# gate to fail here - run with AUDIT_WARN_ONLY=1 and read the number before
-# deciding whether it is worth writing (README-v2.md 0.3).
+#   stratify_by: "genus"           train and test drawn from the same mix of
+#                                  genera (v1 genus TVD was 0.639)
+#
+# stratify_by IS implemented - step06_split.py reads it at line 130 and splits
+# the strata at 147-155. An earlier note here claimed it was not, which was
+# wrong and would have sent this run out under AUDIT_WARN_ONLY=1 for no reason.
+# It takes a single string; a list raises at line 131. config_v3.yaml sets
+# "genus", config_v2.yaml does not set it at all.
 #
 # The gates at the end are not advisory. Every one of them is a defect the v1
 # build shipped and that was only caught by hand afterwards.
