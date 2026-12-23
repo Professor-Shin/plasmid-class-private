@@ -394,7 +394,7 @@ PREP กับ MERGE เป็นงานเธรดเดียว ให้ 
 ถ้าใส่ลิสต์จะ raise ที่บรรทัด 131 · `config_v3.yaml` ตั้ง `"genus"` ไว้แล้ว จึง
 **ไม่ต้องใส่ `AUDIT_WARN_ONLY=1` ล่วงหน้า** ให้ดู gate ของจริง ·
 **`--warn-only` ทำให้ exit 0 ต่อให้ gate ตก** อย่าเอา exit code ไปสรุปว่าผ่าน
-**แก้ล่าสุด** `d8141d7` 2026-12-20 — เลิกส่ง `$DATASET_V2_DIR` กับ
+**แก้ล่าสุด** `4d6a3a9` 2026-12-23 — ลบข้ออ้างผิดว่า `stratify_by` ยังไม่ implement
 `data/metadata/replicons.csv` ตายตัวให้ audit มาใช้ `resolve_dataset_dir` กับ
 `resolve_meta_dir` แทน เพราะพอ config ขยับไป v3 build เขียน `dataset_v3`
 แต่ audit ไปตรวจ `dataset_v2` ของเดิมแล้วรายงานว่าผ่าน
