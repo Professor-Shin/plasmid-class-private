@@ -169,7 +169,7 @@ time limit ตัด
 เพราะจะกวาดพลาสมิดเล็กทิ้ง) · ถ้า `keep_assembly_together: true` รวม cluster ที่แชร์ assembly เป็น
 `split_group_id` เดียว · แบ่ง bucket เป็น chromosome-only / plasmid-only / mixed
 · **ถ้า `stratify_by` ถูกตั้ง จะเทโควตารอบเดียวรายสกุลทั้งคลัง ไม่แยก bucket**
-(absolute deficit ของสกุลนั้น tie-break ด้วยลำดับ train/val/test) · ถ้าไม่ตั้ง
+(relative deficit ของสกุลนั้นก่อน tie-break ด้วย deficit ของทั้งคลัง — กฎเดียวกับทางเดิม ต่างแค่ไม่แบ่ง bucket) · ถ้าไม่ตั้ง
 ใช้ทางเดิมคือเทแยกต่อ bucket ด้วย relative deficit — v1/v2 เดินทางนั้น · ตรวจ leak แล้ว raise ถ้า cluster
 อยู่มากกว่าหนึ่ง split
 **ต้องระวัง** `cluster_weight` ตอน `balance_by: fragment_count` **clip ด้วย
@@ -183,7 +183,7 @@ genus TVD ในรายงานของขั้นนี้ยังเป�
 `_audit_gates.py` ซึ่งวัดบนจำนวน fragment จริง ·
 genus คือคำแรกของ `organism_name` ไม่ใช่ taxonomy จริง · log ที่บอกว่า assembly ข้าม
 split เป็นเรื่อง "expected" ล้าสมัยสำหรับ v2 ที่ตั้งใจให้เป็น 0
-**แก้ล่าสุด** `48ea373` 2026-12-24 — weight รู้จัก cap 8 และเทโควตารายสกุลรอบเดียว
+**แก้ล่าสุด** `PENDING` 2026-12-24 — weight รู้จัก cap 8 และเทโควตารายสกุลรอบเดียว
 ให้ไปกองที่ split เดียว
 
 ### `pipeline/step07_fragments.py`

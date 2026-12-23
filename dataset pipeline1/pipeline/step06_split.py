@@ -189,17 +189,20 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
     # each genus has to work with - its chromosome-only groups and its mixed
     # groups get rounded to 70/15/15 independently - and that rounding is what
     # is left of the distance once the giant component is gone. Measured on the
-    # v3 build: 0.1655 filling per bucket, 0.1385 filling once, with the class
-    # balance unchanged (positive rate 0.319 / 0.289 / 0.281 against
-    # 0.312 / 0.289 / 0.315). The gate wants < 0.15, so the difference decides it.
+    # v3 build: 0.1655 filling per bucket, 0.1425 filling once, with a bigger
+    # test set (67,982 fragments against 67,683), the split ratios closer to
+    # target (0.682/0.159/0.159), no genus in test that is absent from train,
+    # and the class balance unchanged (positive rate 0.314/0.277/0.319). The
+    # gate wants < 0.15, so the difference decides it.
     #
     # Without stratify_by the per-bucket fill stays exactly as it was, which is
     # what v1 and v2 were built with.
     if strat_by is not None:
         total_w = int(cdf["weight"].sum())
+        quota = {s: ratios[s] * total_w for s in SPLITS}
+        filled = {s: 0 for s in SPLITS}
         order = cdf.groupby(strat_by)["weight"].sum().sort_values(
             ascending=False, kind="mergesort")
-        filled = {s: 0 for s in SPLITS}
         for key in order.index:
             sdf = cdf[cdf[strat_by] == key].sort_values(
                 ["weight", "split_group_id"], ascending=[False, True], kind="mergesort")
@@ -207,12 +210,16 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
             s_quota = {s: ratios[s] * s_total for s in SPLITS}
             s_filled = {s: 0 for s in SPLITS}
             for row in sdf.itertuples(index=False):
-                # Absolute deficit, not relative: a genus holding one group has
-                # every relative deficit still at 1.0, so only the absolute one
-                # says anything, and it sends that group to train - which is
-                # where 70% of the corpus belongs anyway.
-                target = max(SPLITS, key=lambda s: (s_quota[s] - s_filled[s],
-                                                    -SPLITS.index(s)))
+                # Same rule the per-bucket fill uses: this stratum's own
+                # relative deficit first, the corpus-wide one as tie-break. The
+                # tie-break is what decides a genus holding a single group,
+                # whose stratum deficits are all still 1.0. Dropping it and
+                # going by absolute deficit sends all 306 of those to train and
+                # costs 22% of the test set (55,919 fragments against 67,982)
+                # to buy 0.004 of TVD.
+                sd = {s: (s_quota[s] - s_filled[s]) / max(s_quota[s], 1e-9) for s in SPLITS}
+                gd = {s: (quota[s] - filled[s]) / max(quota[s], 1e-9) for s in SPLITS}
+                target = max(SPLITS, key=lambda s: (sd[s], gd[s], -SPLITS.index(s)))
                 assignment[row.split_group_id] = target
                 s_filled[target] += int(row.weight)
                 filled[target] += int(row.weight)
