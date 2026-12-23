@@ -185,7 +185,7 @@ genus TVD ในรายงานของขั้นนี้ยังเป�
 `_audit_gates.py` ซึ่งวัดบนจำนวน fragment จริง ·
 genus คือคำแรกของ `organism_name` ไม่ใช่ taxonomy จริง · log ที่บอกว่า assembly ข้าม
 split เป็นเรื่อง "expected" ล้าสมัยสำหรับ v2 ที่ตั้งใจให้เป็น 0
-**แก้ล่าสุด** `PENDING` 2026-12-24 — dedup พลาสมิดแบบ CD-HIT ทีละคู่ แทนการลบทั้ง component
+**แก้ล่าสุด** `3419531` 2026-12-24 — dedup พลาสมิดแบบ CD-HIT ทีละคู่ แทนการลบทั้ง component
 ให้ไปกองที่ split เดียว
 
 ### `pipeline/step07_fragments.py`
