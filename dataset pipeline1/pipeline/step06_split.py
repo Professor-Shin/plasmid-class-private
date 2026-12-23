@@ -149,14 +149,38 @@ def run(cfg: dict | None = None) -> pd.DataFrame:
                     len(pl_ids), len(kept), len(pl_ids) - len(kept), len(linked))
         slog.record("plasmid dedup", len(pl_ids), len(kept),
                     "greedy longest-first; no two kept plasmids are linked")
-        # A kept plasmid is now a cluster of one: nothing else that survived is
-        # linked to it. Saying so in cluster_id keeps every downstream check
-        # meaningful - the leak check here, the audit's cluster gate - without
-        # any of them needing to know that dedup happened. The original
-        # membership stays in raw_cluster_id and in clusters<tag>.csv.
-        is_pl = usable["replicon_type"].eq("plasmid")
-        usable.loc[is_pl, "cluster_id"] = usable.loc[is_pl, "replicon_id"]
+        # Rebuild the clusters from the links that SURVIVED dedup, instead of
+        # reusing step 5's. Step 5's clusters are components of the full link
+        # set, which is what chained the corpus; these are components of what
+        # is left, and nothing else means the same thing:
+        #   - two kept plasmids are never linked, so neither ends up co-assigned
+        #     with the other, which is the whole point of deduplicating;
+        #   - a kept plasmid linked to a chromosome still joins it. Calling
+        #     every kept plasmid a cluster of one instead left 9 of the 724
+        #     cross-type links straddling the split, which the check below
+        #     caught;
+        #   - chromosomes keep the components they had.
+        # raw_cluster_id still holds step 5's answer, and clusters<tag>.csv is
+        # untouched.
         all_linked = pairs[pairs["linked"].astype(bool)]
+        alive = set(usable["replicon_id"])
+        comp = {r: r for r in alive}
+
+        def croot(x: str) -> str:
+            while comp[x] != x:
+                comp[x] = comp[comp[x]]
+                x = comp[x]
+            return x
+
+        for a, b in zip(all_linked["replicon_id_a"], all_linked["replicon_id_b"]):
+            if a in alive and b in alive:
+                ra, rb = croot(a), croot(b)
+                if ra != rb:
+                    comp[max(ra, rb)] = min(ra, rb)
+        usable["cluster_id"] = [croot(r) for r in usable["replicon_id"]]
+        sizes = usable.groupby("cluster_id").size()
+        logger.info("clusters rebuilt from surviving links: %d clusters, largest %d replicons",
+                    int(sizes.size), int(sizes.max()))
     else:
         all_linked = None
 
