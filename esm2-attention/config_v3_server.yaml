@@ -17,17 +17,25 @@
 # 79,094 train fragments or a 2.8% plasmid rate describe v1 and hold for neither
 # v2 nor v3.
 #
-# NOT YET CHECKED AGAINST v3, because 09_cluster_build.sh has not run and the
-# fragment count is therefore unknown:
+# esm.shards SIZED FOR v3 on 2026-12-25, once job 442241 printed the counts.
+# v1's embedding pass (job 411706, 2026-10-28) is the only measurement that
+# exists, and it is a good yardstick because v1 and v3 fragments are almost the
+# same length on average (v1 21,365 bp, v3 20,543 bp):
 #
-#   esm.shards: 12/3/3      sized for v1 at roughly 6-8k fragments a
-#                            shard (79,094 train / 12). v3 draws on 73,561
-#                            replicons against v2's much smaller pool, so this
-#                            almost certainly needs raising. Re-check it the
-#                            moment 09 prints the fragment counts.
-#                            Changing --n-shards without clearing cache_dir
-#                            mixes shards from two different layouts: the shard
-#                            tag carries no total (esm2/data.py).
+#   measured, v1   0.085-0.115 s/fragment (mean ~0.098), 12 train shards of
+#                  ~6,591 fragments each, 9.4-12.6 min and 283-365 MiB a shard,
+#                  whole pass 03:16 -> 06:17 = 3.0 h for 112,929 fragments
+#   derived,  v3   378,592 fragments x 0.098 s x (20,543/21,365) = ~9.9 h, which
+#                  is over the gpu40g ceiling of 8 h, so the pass takes two
+#                  submissions. That is fine: a shard already on disk is
+#                  skipped, so resubmitting the identical command continues.
+#
+# 40/10/10 keeps a shard at ~6.1-6.4k fragments, i.e. the same ~10 min and
+# ~290 MiB that v1 measured. The point of a small shard is the resume
+# granularity, not throughput - the GPU sees the same total work either way.
+#
+# Changing --n-shards without clearing cache_dir mixes shards from two
+# different layouts: the shard tag carries no total (esm2/data.py).
 #
 # What config_server.yaml changed relative to config.yaml, unchanged here:
 #
@@ -91,11 +99,13 @@ esm:
                             # verify_components.py measures what this costs
   # Shards bound peak memory per step AND make the pass resumable: a shard already
   # on disk is skipped, so a job that hits the time limit is simply resubmitted.
-  # Sized at roughly 6-8k fragments each.
+  # v3 counts from job 442241: train 257,267 / validation 60,660 / test 60,665
+  # fragments, so this is 6,432 / 6,066 / 6,067 a shard - the ~6.6k that v1
+  # measured at ~10 min and ~310 MiB a shard.
   shards:
-    train: 12
-    validation: 3
-    test: 3
+    train: 40
+    validation: 10
+    test: 10
 
 orf:
   min_length: 100           # unchanged, so the ORF definition stays comparable

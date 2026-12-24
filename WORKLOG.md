@@ -1109,3 +1109,48 @@ replicon เดียวกิน positive 0.01% · positive rate 22.1% ·
 fragment ที่มีเบสแปลกเกิน 5% ซึ่งรอบที่แล้วคิดเป็น 1 ชิ้นจาก 378,593
 
 **ค้าง** ยังไม่ได้รันจริง ต้อง `PIPELINE_STEPS="6 7"` อีกรอบ (~40 นาที)
+
+## 2026-12-25 · job 442241 — ชุดข้อมูล v3 ผ่าน gate ครบ 9 ข้อ
+
+**ทำอะไร** รัน `PIPELINE_STEPS="6 7" DATASET_CONFIG=config_v3.yaml sbatch server/09_cluster_build.sh`
+บน `f8af892` (โค้ดที่แก้บั๊กสามตัวจากรอบ 441763) job 442241 COMPLETED ใน 45:07
+
+**ผล** [วัด] จาก `server/logs/cluster-build-442241.out` — ผ่านทั้ง 9 gate
+
+| gate | ค่า | เกณฑ์ |
+|---|---|---|
+| assembly ไม่ข้าม split | 0 | 0 |
+| replicon ไม่ข้าม split | 0 | 0 |
+| cluster ไม่ข้าม split | 0 | 0 |
+| genus TVD(train,test) | 0.139 | < 0.15 |
+| GC effect size | tra=+0.045 val=+0.004 tes=-0.065 | train \|d\| < 0.1 |
+| test plasmid replicons | 3,343 | >= 300 |
+| replicon เดียวกินสัดส่วน positive | 0.1% | < 5% |
+| positive ที่มี host chromosome ใน split เดียวกัน | 100% | >= 90% |
+| positive rate | 22.1% | >= 10% |
+
+ชุดข้อมูลที่ได้ [วัด] — `data/dataset_v3/` (train/validation/test .fasta + .csv รวม ~7.9 GB) และ
+`data/metadata_v3/fragments_v3.csv`
+
+- 378,592 fragment · 57,111 replicon · 34,292 assembly
+- train 257,267 (0.6795, plasmid 0.2199) · validation 60,660 (0.1602, 0.2167) · test 60,665 (0.1602, 0.2272)
+- ความยาว fragment: mean 20,543 bp · p50 9,526 · p25 3,132 · p75 29,492 · min 1,000 max 100,618
+- plasmid dedup 35,531 → 20,149 (ทิ้ง 15,382 จาก 143,816 คู่ที่ linked)
+- linked pair ที่ปลายทั้งสองอยู่ในชุด 476,983 คู่ · ข้าม split **0**
+- integrity check ผ่าน: fragment_id ใน FASTA ตรงกับ CSV ไม่มี id ซ้ำ ไม่มี replicon ข้าม split
+
+**ทำไม** รอบนี้ทำนายล่วงหน้าทุกตัวเลขก่อน submit ด้วยการ import `step06_split.run()` ตัวจริง
+มารันบนข้อมูลจริงในโฟลเดอร์ชั่วคราว แทนที่จะเขียนสคริปต์เลียนตรรกะ ผลคือ 7 ใน 9 ช่องตรงเป๊ะ
+(dedup 20149 · split groups 9230 · expected fragments 378593 · 257267/60660/60666 · straddle 0 ·
+TVD 0.139 · assembly ข้าม split 0) เทียบกับสองรอบก่อนที่ทำนายด้วย proxy แล้วพลาดทั้งคู่
+
+**ค้าง**
+- สองช่องที่ทำนายไม่ตรง: จำนวน cluster หลัง rebuild (ทำนาย 30,226 จริง 30,128) และก้อนใหญ่สุด
+  (ทำนาย 390 จริง 322) **ยังไม่รู้สาเหตุ** ไม่กระทบผลเพราะ split group ออกมา 9,230 เท่ากัน
+  และทุกเลขปลายน้ำตรงหมด เดาว่า dry run อ่าน `similarity_pairs_v3.csv` คนละชุดกับที่โค้ดจริงอ่าน
+  แต่ยังไม่ได้ตรวจ — ถ้าจะตรวจต้องเทียบ checksum ของไฟล์ pairs กับที่ dry run ใช้
+- `expected_fragments` 378,593 vs เขียนจริง 378,592 ต่าง 1 ชิ้น (test 60,666 vs 60,665)
+  ตกค้างจากการปัดใน `random_windows` ไม่กระทบ gate
+- ขั้นต่อไป: ตั้ง `esm.shards` ใน `esm2-attention/config_v3_server.yaml` ให้พอกับ 378,592 fragment
+  แล้วรัน 20 → 21 → 22 ด้วย `ESM_CONFIG=config_v3_server.yaml`
+- `step06_split.py:80` ยัง DtypeWarning คอลัมน์ 7 mixed types
