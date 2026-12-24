@@ -521,7 +521,7 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 ก่อนเริ่ม** ถ้าจะใช้ชุดอื่นสั่ง `META=<path>` (ก่อน 2026-12-25 ฮาร์ดโค้ด v2 ไว้ ซึ่งจะสร้าง
 คลังจาก train split ของ v2 เงียบ ๆ เพราะไฟล์นั้นยังอยู่) · ข้ามขั้น 1 ถ้ามี
 `ref_*.fna` อยู่แล้วแม้ train split จะเปลี่ยน ต้องลบ `pc/` เอง
-**แก้ล่าสุด** `(ยังไม่ commit)` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์
+**แก้ล่าสุด** `05b601e` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
@@ -534,7 +534,7 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 และ `dataset_stats.py` ถูกเรียก**โดยไม่ส่ง `--dataset`** เลย ส่วน dataset ของรายงานจึงเป็น
 v1 เสมอโดยไม่มีอะไรบอก — ตอนนี้ส่ง `--dataset "$DATASET_DIR"` แล้ว · `dataset_stats.py`
 ยังมี `DEFAULT_DATASET = dataset_mixed` อยู่ ใครเรียกตรง ๆ โดยไม่ส่ง flag ยังได้ v1
-**แก้ล่าสุด** `(ยังไม่ commit)` 2026-12-25 — เปลี่ยน default ทุกตัวเป็น v3 และส่ง --dataset
+**แก้ล่าสุด** `05b601e` 2026-12-25 — เปลี่ยน default ทุกตัวเป็น v3 และส่ง --dataset
 
 ### `server/submit_all.sh`
 **ทำอะไร** submit ทั้ง pipeline ของ v1 พร้อม dependency
