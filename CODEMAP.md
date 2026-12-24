@@ -517,19 +517,24 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 **Slurm** cpu / cpu40h / **account=naruemon (ฮาร์ดโค้ด)** / 16 cpu / 64G / 08:00:00
 **ต้องระวัง** `#!/bin/bash` ไม่ใช่ `-l` และต้องมี `PROJECT` ใน environment ก่อน submit ·
 ไม่เรียก `cuaim_modules` · **ต้องลง `mcl`/`mcxload` ใน `$ENV_PLASME` เอง** ·
-อ่าน `replicons_split_v2.csv` ตรง ๆ ถ้า v3 ใช้ชื่ออื่นต้องแก้โค้ด · ข้ามขั้น 1 ถ้ามี
+`META` default เป็น `data/metadata_v3/replicons_split_v3.csv` และ **ตรวจว่าไฟล์มีจริง
+ก่อนเริ่ม** ถ้าจะใช้ชุดอื่นสั่ง `META=<path>` (ก่อน 2026-12-25 ฮาร์ดโค้ด v2 ไว้ ซึ่งจะสร้าง
+คลังจาก train split ของ v2 เงียบ ๆ เพราะไฟล์นั้นยังอยู่) · ข้ามขั้น 1 ถ้ามี
 `ref_*.fna` อยู่แล้วแม้ train split จะเปลี่ยน ต้องลบ `pc/` เอง
-**แก้ล่าสุด** `cc201ce` 2026-12-12 — สร้าง protein cluster จาก train split ของเราเอง ไม่ใช่จาก PLSDB
+**แก้ล่าสุด** `(ยังไม่ commit)` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
 **ทำงานยังไง** `analysis/dataset_stats.py` → `analysis/gc_signal.py` (ข้ามได้) →
-`analysis/dump_tables.py | tee server/logs/report_<วันที่>.md` · env `ESM_RESULTS`
-`ESM_CACHE` `BASE_RESULTS`
+`analysis/dump_tables.py | tee server/logs/report_<วันที่>.md` · env `DATASET_DIR`
+`ESM_RESULTS` `ESM_CACHE` `BASE_RESULTS`
 **Slurm** cpu / cpu40h / 4 cpu / 16G / 02:00:00
-**ต้องระวัง** **ทั้งสาม env var default เป็น v1** ตั้งใหม่ได้ แต่ **`dataset_stats.py`
-ส่งผ่าน env ไม่ได้** ส่วน dataset ของรายงานจึงเป็น v1 เสมอจนกว่าจะแก้สคริปต์
-**แก้ล่าสุด** `aba11ed` 2026-11-02 — อธิบายชุดข้อมูลที่เครื่องมือถูกให้คะแนนบนนั้น
+**ต้องระวัง** **default ทั้งสี่เป็น v3 แล้ว** (`dataset_v3` `results_v3` `cache_v3`
+`results_v3`) ตั้งใหม่ได้ทุกตัวถ้าจะทำรายงานของรุ่นเก่า · ก่อน 2026-12-25 default เป็น v1
+และ `dataset_stats.py` ถูกเรียก**โดยไม่ส่ง `--dataset`** เลย ส่วน dataset ของรายงานจึงเป็น
+v1 เสมอโดยไม่มีอะไรบอก — ตอนนี้ส่ง `--dataset "$DATASET_DIR"` แล้ว · `dataset_stats.py`
+ยังมี `DEFAULT_DATASET = dataset_mixed` อยู่ ใครเรียกตรง ๆ โดยไม่ส่ง flag ยังได้ v1
+**แก้ล่าสุด** `(ยังไม่ commit)` 2026-12-25 — เปลี่ยน default ทุกตัวเป็น v3 และส่ง --dataset
 
 ### `server/submit_all.sh`
 **ทำอะไร** submit ทั้ง pipeline ของ v1 พร้อม dependency

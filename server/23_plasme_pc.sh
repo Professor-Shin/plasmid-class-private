@@ -32,9 +32,19 @@ source "$PROJECT/server/lib.sh" 2>/dev/null || true
 
 CPUS="${SLURM_CPUS_PER_TASK:-16}"
 OUT="$PROJECT/baseline/plasme_arch/pc"
-META="$PROJECT/dataset pipeline1/data/metadata/replicons_split_v2.csv"
+# The split table PLASMe's vocabulary is built from. It was hardcoded to v2
+# (data/metadata/replicons_split_v2.csv) until 2026-12-25, which would have
+# built the vocabulary from v2's train split while everything else ran on v3 -
+# silently, because the file still exists. Default to v3 and refuse to run if
+# the file is missing; override with META=... for a different dataset version.
+META="${META:-$PROJECT/dataset pipeline1/data/metadata_v3/replicons_split_v3.csv}"
 FASTA_ROOT="$PROJECT/dataset pipeline1"
 PY="$ENV_PLASME/bin/python"
+
+[[ -r "$META" ]] || {
+  echo "FATAL: ไม่มีตาราง split ที่ $META" >&2
+  echo "       รัน 09_cluster_build.sh ให้จบก่อน หรือสั่ง META=<path> ถ้าจะใช้ชุดอื่น" >&2
+  exit 1; }
 
 mkdir -p "$OUT"
 

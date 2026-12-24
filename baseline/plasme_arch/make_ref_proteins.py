@@ -51,7 +51,7 @@ def read_fasta(path: Path):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--metadata", required=True,
-                    help="replicons_split_v2.csv from step06")
+                    help="replicons_split_<tag>.csv from step06 (v3: data/metadata_v3/replicons_split_v3.csv)")
     ap.add_argument("--split", default="train")
     ap.add_argument("--replicon-type", default="plasmid")
     ap.add_argument("--out-dir", required=True)

@@ -1154,3 +1154,59 @@ TVD 0.139 · assembly ข้าม split 0) เทียบกับสองร
 - ขั้นต่อไป: ตั้ง `esm.shards` ใน `esm2-attention/config_v3_server.yaml` ให้พอกับ 378,592 fragment
   แล้วรัน 20 → 21 → 22 ด้วย `ESM_CONFIG=config_v3_server.yaml`
 - `step06_split.py:80` ยัง DtypeWarning คอลัมน์ 7 mixed types
+
+## 2026-12-25 · ปิดข้อค้าง "cluster 30,226 vs 30,128" — ตัวเลขที่ผมทำนายผิดเอง ข้อมูลไม่ได้ต่างกัน
+
+**ทำอะไร** คำนวณ connected component ใหม่จาก `dataset pipeline1/reports/similarity_pairs_v3.csv`
+กับชุด replicon 57,111 ตัวใน `data/split/*_replicons_v3.csv` ตรง ๆ บน login node
+แล้วเทียบกับที่ job 442241 พิมพ์
+
+**ผล** [วัด] — ตรงกับ job เป๊ะ ไม่ใช่ข้อมูลคนละชุด
+
+```
+alive replicons 57111
+pairs rows 1733723  linked 621224
+linked pairs both ends alive 476983
+components 30128  largest 322
+```
+
+job 442241 พิมพ์ `30128 clusters, largest 322` เหมือนกันทุกตัว ส่วน 30,226 / 390 ที่ผมบอกว่า
+dry run ทำนายไว้นั้น**ไม่ตรงกับข้อมูลชุดนี้** และเพราะ union-find เป็น deterministic
+(ไม่ขึ้นกับลำดับ) ข้อมูลเดียวกันให้ผลเดียวเสมอ แปลว่าเลขคู่นั้นมาจากสคริปต์จำลองรุ่นก่อน
+ที่ผมลืมแยก ไม่ใช่จาก dry run ตัวจริง
+
+**ทำไม** ต้องปิดให้จบเพราะ WORKLOG รายการก่อนหน้าเขียนค้างไว้ว่า "ยังไม่รู้สาเหตุ"
+ถ้าปล่อยไว้ในเล่มจะกลายเป็นข้อสงสัยว่าชุดข้อมูลถูกสร้างจาก pairs คนละไฟล์
+ตอนนี้ยืนยันแล้วว่า 476,983 คู่ที่ทั้งสองปลายอยู่ในชุด และ 0 คู่ข้าม split เป็นของจริง
+
+**ค้าง** ไม่มี — ข้อนี้ปิด
+
+## 2026-12-25 · ชี้สคริปต์ปลายน้ำสองตัวมาที่ v3 ก่อนจะเผลอรายงานเลข v1
+
+**ทำอะไร** แก้ `server/23_plasme_pc.sh` กับ `server/30_report.sh` ให้ default เป็น v3
+ระหว่างรอ ESM embed ของ v3 (job 442291)
+
+**ผล** [วัด] จากการอ่านโค้ด
+
+- `23_plasme_pc.sh:35` ฮาร์ดโค้ด `data/metadata/replicons_split_v2.csv` — ไฟล์นั้นยังมีอยู่จริง
+  บนเซิร์ฟเวอร์ ถ้ารันทั้งอย่างนั้นจะสร้างคลัง protein cluster ของ PLASMe จาก train split
+  ของ **v2** เงียบ ๆ โดยไม่มี error → เปลี่ยนเป็น `${META:-.../metadata_v3/replicons_split_v3.csv}`
+  และเพิ่มการตรวจว่าไฟล์อ่านได้ก่อนเริ่ม ถ้าไม่มีให้ exit 1 พร้อมบอกว่าต้องรัน 09 ก่อน
+- `30_report.sh` เรียก `analysis/dataset_stats.py` **โดยไม่ส่ง `--dataset`** เลย ซึ่ง
+  `DEFAULT_DATASET` ในไฟล์นั้นคือ `dataset_mixed` (v1) → รายงานเกี่ยวกับ v3 จะมีส่วน
+  dataset เป็นของ v1 โดยไม่มีอะไรบอก แก้โดยเพิ่ม `DATASET_DIR` default `dataset_v3`
+  แล้วส่ง `--dataset "$DATASET_DIR"` · และเปลี่ยน default ของ `ESM_RESULTS`/`ESM_CACHE`/
+  `BASE_RESULTS` จาก `results_server`/`cache_server`/`results_mixed` เป็น v3 ทั้งหมด
+  ทุกตัวยัง override ด้วย env ได้เหมือนเดิมถ้าจะทำรายงานของรุ่นเก่า
+
+**ทำไม** ทั้งสองจุดเป็นชนิดที่ "รันแล้วได้ผลลัพธ์ออกมาเป็นปกติ แต่เป็นเลขของชุดข้อมูลผิด"
+ซึ่งอ่านจากผลลัพธ์ไม่ออก และเป็นเลขที่จะถูกเอาไปเขียนลงเล่ม จึงควรแก้ก่อนถึงคิวรัน
+ไม่ใช่ตอนกำลังรีบอ่านผล
+
+**ค้าง**
+- `analysis/dataset_stats.py:47` ยังมี `DEFAULT_DATASET = dataset_mixed` ใครเรียกตรง ๆ
+  โดยไม่ส่ง flag ยังได้ v1 — ไม่ได้แก้เพราะ v1 ยังต้องเรียกใช้ได้
+- `tools-baseline/config.yaml` ยังชี้ `dataset_mixed` และเขียนลง `../baseline/results_mixed`
+  ซึ่งเป็นผล v1 ที่ห้ามทับ **ยังไม่แก้** เพราะต้องตัดสินใจเรื่องการต่อสาย `--config`
+  ให้สคริปต์ `server/` ก่อน (ตอนนี้ไม่มีตัวไหนส่ง `--config` ให้ baseline เลย)
+- ทั้งสองไฟล์แก้แล้วแต่**ยังไม่ได้รันทดสอบ** ตรวจแค่ `bash -n`

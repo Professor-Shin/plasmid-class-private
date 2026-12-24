@@ -14,9 +14,15 @@
 # dataset_stats.py computes the dataset section (class balance at three levels,
 # length and GC by class, what a per-assembly shard actually contains, taxonomy,
 # and the split-integrity check), gc_signal.py answers "is the signal just GC?",
-# and dump_tables.py renders every artefact as markdown. The last two read the
-# _mixed directory names by default, so ESM_RESULTS points them at the server
-# run's output.
+# and dump_tables.py renders every artefact as markdown.
+#
+# Every default below is v3, the current dataset. Until 2026-12-25 they were v1
+# (dataset_mixed / results_server / cache_server / results_mixed) and
+# dataset_stats.py was called with no --dataset at all, so a report about the v3
+# run would have carried v1's dataset section without saying so. Override any of
+# them to report on an older run:
+#
+#   DATASET_DIR=... BASE_RESULTS=... ESM_RESULTS=... ESM_CACHE=... sbatch server/30_report.sh
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
@@ -31,23 +37,25 @@ cd "$PROJECT"
 mkdir -p "$SERVER_LOGS"
 OUT="$SERVER_LOGS/report_$(date +%Y%m%d_%H%M).md"
 
-echo "--- dataset statistics"
+DATASET_DIR="${DATASET_DIR:-$PROJECT/dataset pipeline1/data/dataset_v3}"
+
+echo "--- dataset statistics  ($(basename "$DATASET_DIR"))"
 # Reads only the split CSVs, so this is the one section that is always available
 # and always current. It exits non-zero if a cluster or replicon turns up in two
 # splits, which would invalidate every result below it - so that failure is NOT
 # swallowed.
-srun python -u analysis/dataset_stats.py
+srun python -u analysis/dataset_stats.py --dataset "$DATASET_DIR"
 
 echo
 echo "--- GC-signal analysis"
 # Analyse the run this report is about. results_mixed from the laptop is tracked
-# in git, so without these overrides gc_signal.py would quietly describe the
+# in git, so without these defaults gc_signal.py would quietly describe the
 # laptop's capped-ORF ladder inside a report about the server run.
-ESM_RES_DIR="${ESM_RESULTS:-results_server}"
-ESM_CACHE_DIR="${ESM_CACHE:-cache_server}"
+ESM_RES_DIR="${ESM_RESULTS:-results_v3}"
+ESM_CACHE_DIR="${ESM_CACHE:-cache_v3}"
 if [[ -f "$PROJECT/esm2-attention/$ESM_RES_DIR/esm2_variants.json" ]]; then
   echo "    reading esm2-attention/$ESM_RES_DIR and $ESM_CACHE_DIR"
-  BASE_RESULTS="${BASE_RESULTS:-results_mixed}" \
+  BASE_RESULTS="${BASE_RESULTS:-results_v3}" \
   ESM_RESULTS="$ESM_RES_DIR" ESM_CACHE="$ESM_CACHE_DIR" \
     srun python -u analysis/gc_signal.py || echo "    (gc_signal.py failed; non-fatal)"
 else
@@ -61,7 +69,7 @@ echo "--- every artefact as markdown -> $OUT"
 # from the embedding cache, timings from the per-shard logs, and the compute
 # table from sacct (job ids are read off the log file names).
 ESM_RESULTS="$ESM_RES_DIR" \
-BASE_RESULTS="${BASE_RESULTS:-results_mixed}" \
+BASE_RESULTS="${BASE_RESULTS:-results_v3}" \
 ESM_CACHE="$ESM_CACHE_DIR" \
 SERVER_LOGS="$SERVER_LOGS" \
   srun python -u analysis/dump_tables.py | tee "$OUT"
