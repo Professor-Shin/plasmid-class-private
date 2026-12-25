@@ -1210,3 +1210,47 @@ dry run ทำนายไว้นั้น**ไม่ตรงกับข้�
   ซึ่งเป็นผล v1 ที่ห้ามทับ **ยังไม่แก้** เพราะต้องตัดสินใจเรื่องการต่อสาย `--config`
   ให้สคริปต์ `server/` ก่อน (ตอนนี้ไม่มีตัวไหนส่ง `--config` ให้ baseline เลย)
 - ทั้งสองไฟล์แก้แล้วแต่**ยังไม่ได้รันทดสอบ** ตรวจแค่ `bash -n`
+
+## 2026-12-25 · ต่อสาย baseline ทั้งสองฝั่งให้รันบน v3
+
+**ทำอะไร** ก่อนหน้านี้ไม่มีสคริปต์ใน `server/` ส่ง `--config` ให้ baseline เลยสักตัว
+ทุกตัวจึงตกไปใช้ `config.yaml` ของตัวเอง ซึ่งยังเป็น v1 — `tools-baseline` จะให้คะแนน
+เครื่องมือบน `dataset_mixed` แล้วเขียนทับ `baseline/results_mixed/` ส่วน `18_zou.sh`
+ก็ retrain บน v1 แล้วเขียนทับที่เดียวกัน ทั้งที่งานที่เหลือรันบน v3 หมดแล้ว
+
+**ผล** [วัด] จากการอ่านโค้ดและรันฟังก์ชันใหม่จริงบนเครื่องผู้ใช้
+
+- `tools-baseline/config_v3.yaml` ไฟล์ใหม่ ต่างจาก `config.yaml` **แค่สี่คีย์**
+  ยืนยันด้วย `yaml.safe_load` เทียบคีย์ต่อคีย์: `dataset_v3` · `../baseline/results_v3` ·
+  `shards_v3` · `out_v3` — ต้องแยก `shard_dir`/`out_dir` ด้วย เพราะชื่อ shard ไม่ได้บอกว่า
+  มาจากชุดไหน ถ้าปล่อยไว้ที่เดิม `11/12/16/17` จะเห็นผลของ v1 แล้วข้ามทุก shard
+- `baseline/config_v3.yaml` มีอยู่แล้ว ต่างจาก `config.yaml` สามคีย์ (`dataset_v3`
+  `cache_v3` `results_v3`) ตรวจแล้วเช่นกัน
+- `server/env.sh` — `DATASET_DIR` `SHARD_DIR` `TOOL_OUT` เปลี่ยนจาก `export X=` ตรง ๆ
+  เป็น `: "${X:=...}"` และชี้ v3 ทั้งสามตัว (ตั้งทับได้แล้ว) · v1 ย้ายไป `DATASET_V1_DIR` ·
+  เพิ่ม `TOOLS_CONFIG` `BASELINE_CONFIG` default เป็น `config_v3.yaml` ของแต่ละฝั่ง
+- `server/lib.sh` — เพิ่ม `resolve_tools_dirs()` แบบเดียวกับ `resolve_meta_dir` คือ
+  **หยุดงานถ้า shell กับ config ชี้คนละชุด** รันจริงทั้งทางผ่านและทางล้มแล้ว ทางล้มพิมพ์
+  `FATAL: shell กับ config_v3.yaml ชี้คนละชุดข้อมูล` พร้อมค่าทั้งสองฝั่งและ `return 1`
+- `10_shard.sh` `13_smoke_tools.sh` `14_collect_score.sh` ส่ง `--config "$TOOLS_CONFIG"`
+  ครบทุกคำสั่ง (14 มี 6 คำสั่ง) · `12_mobsuite.sh` อ่าน `min_length` จาก `$TOOLS_CONFIG`
+- `18_zou.sh` ส่ง `--config "$BASELINE_CONFIG"` และอ่าน `results_dir` จาก config
+  แทนการฮาร์ดโค้ด `results_mixed`
+- `server/19_composition.sh` สคริปต์ใหม่ สำหรับ composition baseline ห้าตัว
+  cpu40h / 16 cpu / 64G / 24:00:00
+
+**ทำไม** composition กับ Zou เป็นสอง baseline ที่ implement เองซึ่ง**เคยรันบนชุดความยาวผสม
+จริง ๆ** (`results_mixed/` มีแค่ `composition_baselines.json` กับ `zou_mixed.json`)
+แต่ composition ไม่มีสคริปต์เซิร์ฟเวอร์ รันด้วยมือ v3 จึงจะ reproduce ไม่ได้ถ้าไม่เขียนไว้
+ส่วน **PlasFlow กับ PlasClass จงใจไม่ใส่** เพราะรันครั้งสุดท้ายบนชุด 5-kb เดิม
+(`baseline/results/`) ไม่เคยรันบนชุดความยาวผสมเลย และ `prepare_features.py` ยังเข้ารหัส
+เป็น `(n_fragments, 5000)` การเอาขึ้น v3 เป็นการตัดสินใจคนละเรื่องกับการต่อสาย
+ตั้ง 24 ชม. ให้ 19 เพราะ **ไม่มีใครเคยจับเวลางานนี้** v1 รันบนแล็ปท็อปและ v3 ใหญ่กว่า
+7,778/2,413 = 3.2 เท่าโดยปริมาณเบส [ถอด]
+
+**ค้าง**
+- **ยังไม่มีสคริปต์ไหนถูกรันจริง** ตรวจแค่ `bash -n` ยกเว้น `resolve_tools_dirs`
+  ที่รันทดสอบทั้งสองทางแล้ว
+- `submit_all.sh` ยังไม่รู้จัก `19_composition.sh` ต้อง `sbatch --account=... ` เอง
+- เวลาของ 19 เป็นค่าเผื่อ ไม่ใช่ค่าวัด ลดลงได้เมื่อรันจริงครั้งแรก
+- PlasFlow/PlasClass บน v3 ยังเป็นคำถามเปิด

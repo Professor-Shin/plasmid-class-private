@@ -230,7 +230,7 @@ default 1 = พฤติกรรมเดิม (array task ละ shard) `HMM_
 ไม่ใช่ output ของเวอร์ชันไหน · `DATASET_OUT_DIR` **ว่างโดยตั้งใจเหมือน `META_DIR`**
 `resolve_dataset_dir` เติมให้จาก config · `DATASET_V2_DIR` ยังอยู่แต่ไม่มีใครใช้แล้ว
 หลัง 09 เลิกส่งให้ audit
-**แก้ล่าสุด** `(pending)` 2026-12-25 — ชี้ `DATASET_DIR`/`SHARD_DIR`/`TOOL_OUT` ไป v3
+**แก้ล่าสุด** `ab6924d` 2026-12-25 — ชี้ `DATASET_DIR`/`SHARD_DIR`/`TOOL_OUT` ไป v3
 และเพิ่ม `TOOLS_CONFIG` `BASELINE_CONFIG` `DATASET_V1_DIR` · ก่อนหน้า `b9f2228` 2026-12-20
 เพิ่ม `SHARDS_PER_TASK` กับ `HMM_CPUS` ให้ 08
 ขนานข้างในจ็อบได้ · ก่อนหน้า `d8141d7` เพิ่ม `DATASET_OUT_DIR` (ว่าง) คู่กับ `META_DIR`
@@ -425,7 +425,7 @@ shard_by_assembly.py --config "$TOOLS_CONFIG"` เขียน `shards_v3/*.fast
 `resolve_tools_dirs` หยุดงานถ้า env กับ config ไม่ตรงกัน · ต้องรันก่อน 11/12/13/16/17 ·
 จำนวนแถวใน manifest คือขนาด array (116 ใน v1 · ของ v3 ยังไม่รู้จนกว่าจะรัน) ·
 shard ของ v1 อยู่คนละโฟลเดอร์ (`shards/`) จึงไม่ถูกทับอีกแล้ว
-**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` และตรวจ env กับ config ให้ตรงกัน
+**แก้ล่าสุด** `ab6924d` 2026-12-25 — ส่ง `--config` และตรวจ env กับ config ให้ตรงกัน
 
 ### `server/11_platon.sh` · `12_mobsuite.sh` · `16_plasme.sh` · `17_plasmidhunter.sh`
 **ทำอะไร** รันเครื่องมือสำเร็จรูปหนึ่งตัวต่อหนึ่ง shard ต่อหนึ่ง array task
@@ -453,7 +453,7 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 **ต้องระวัง** ต้องรัน 10 ก่อน · ต้องผ่านก่อน 14 (`submit_all` ผูก `afterok`) ·
 `rm -rf` โฟลเดอร์ smoke เดิมทุกครั้ง · `make_smoke_fasta.py` รับ `--config "$TOOLS_CONFIG"`
 แล้วตั้งแต่ 2026-12-25 ส่วนอีก 5 ขั้นอ่าน shard จาก `$SHARD_DIR` ของ env
-**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` ให้ `make_smoke_fasta.py` ·
+**แก้ล่าสุด** `ab6924d` 2026-12-25 — ส่ง `--config` ให้ `make_smoke_fasta.py` ·
 ก่อนหน้า `89cdc2d` 2026-11-04 — ตรวจกฎของ Platon บน shard ที่ทั้งสองโหมดรันได้จริง
 
 ### `server/14_collect_score.sh`
@@ -466,7 +466,7 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 `--config "$TOOLS_CONFIG"` แล้ว ผลจึงลง `results_dir` ของ config นั้น (v3 → `results_v3/`)
 **ไม่ทับ `baseline/results_mixed/` ของ v1 อีกแล้ว** · `resolve_tools_dirs` หยุดงาน
 ถ้า env กับ config ไม่ตรงกัน
-**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` ทุกคำสั่งและเลิกฮาร์ดโค้ด results_mixed ·
+**แก้ล่าสุด** `ab6924d` 2026-12-25 — ส่ง `--config` ทุกคำสั่งและเลิกฮาร์ดโค้ด results_mixed ·
 ก่อนหน้า `9fb95d6` 2026-11-02
 
 ### `server/15_tools_serial.sh`
@@ -490,7 +490,7 @@ ${ZOU_ARGS:-}` เช็กว่ามี train/val/test ครบใน `$DATA
 `BASELINE_CONFIG=.../baseline/config.yaml` และ `DATASET_DIR="$DATASET_V1_DIR"` **พร้อมกัน**
 เพราะ precheck อ่าน env ส่วนตัวโมเดลอ่าน config · v3 7.8 Gbp เทียบ v1 2.4 Gbp
 รอบแรกที่ยังไม่มี cache จึงนานกว่าราวสามเท่า อาจชน 8 ชม. — ส่งซ้ำได้ cache จะถูกใช้ต่อ
-**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` และเลิกฮาร์ดโค้ด results_mixed ·
+**แก้ล่าสุด** `ab6924d` 2026-12-25 — ส่ง `--config` และเลิกฮาร์ดโค้ด results_mixed ·
 ก่อนหน้า `9aaba4a` 2026-11-02
 
 ### `server/19_composition.sh`
@@ -506,7 +506,7 @@ resumable ผ่าน cache `comp_kmer5_<split>.npy` / `comp_aux_<split>.npy` �
 **ไม่รวม PlasFlow กับ PlasClass** สองตัวนั้นรันครั้งสุดท้ายบนชุด 5-kb เดิม
 (`baseline/results/`) ไม่เคยรันบนชุดความยาวผสม และ `prepare_features.py` ยังเข้ารหัส
 เป็น `(n_fragments, 5000)` อยู่ จะเอาขึ้น v3 ต้องตัดสินใจแยก
-**แก้ล่าสุด** `(pending)` 2026-12-25 — สร้างไฟล์
+**แก้ล่าสุด** `ab6924d` 2026-12-25 — สร้างไฟล์
 
 ### `server/20_esm_embed.sh`
 **ทำอะไร** สร้าง ESM-2 embedding ของทุก ORF ของทุก fragment ทีละ shard
