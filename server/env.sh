@@ -130,9 +130,24 @@ export PYTHONNOUSERSITE=1
 
 # -------------------------------------------------------------- work layout ---
 export REPO="$PROJECT"
-export DATASET_DIR="$PROJECT/dataset pipeline1/data/dataset_mixed"
-export SHARD_DIR="$PROJECT/tools-baseline/shards"
-export TOOL_OUT="$PROJECT/tools-baseline/out"
+
+# ทั้งสี่ตัวนี้ชี้ v3 ตั้งแต่ 2026-12-25 (ก่อนหน้านั้นชี้ v1 ทั้งหมด) ตั้งทับได้ทุกตัว
+# ถ้าจะรันของเก่า เช่น DATASET_DIR="$DATASET_V1_DIR" sbatch server/18_zou.sh
+#
+# ชื่อ shard กับไฟล์ใน out/ ไม่ได้บอกว่ามาจากชุดข้อมูลไหน ถ้า SHARD_DIR ยังชี้ shards/
+# ของ v1 อยู่ 11/12/16/17 จะเห็นผลเก่าแล้วข้ามทุก shard แล้วรายงานว่าเสร็จ
+: "${DATASET_DIR:=$PROJECT/dataset pipeline1/data/dataset_v3}"
+: "${SHARD_DIR:=$PROJECT/tools-baseline/shards_v3}"
+: "${TOOL_OUT:=$PROJECT/tools-baseline/out_v3}"
+export DATASET_DIR SHARD_DIR TOOL_OUT
+export DATASET_V1_DIR="$PROJECT/dataset pipeline1/data/dataset_mixed"
+
+# config ของสอง baseline — ส่งให้สคริปต์ python ด้วย --config ทุกครั้ง ไม่มีตัวไหนเดา
+# เอาเองได้ เพราะ default ในโค้ดคือ config.yaml ซึ่งยังเป็น v1 และเขียนทับ results_mixed/
+: "${TOOLS_CONFIG:=$PROJECT/tools-baseline/config_v3.yaml}"
+: "${BASELINE_CONFIG:=$PROJECT/baseline/config_v3.yaml}"
+export TOOLS_CONFIG BASELINE_CONFIG
+
 export SERVER_LOGS="$PROJECT/server/logs"
 
 # Where the retrained Zou et al. baseline writes. It is the fifth tool in the
@@ -200,7 +215,7 @@ export SNAPSHOT_DIR="$PROJECT/data/sources/$SOURCE_SNAPSHOT"
 : "${MIN_TEST_PLASMID_REPLICONS:=300}"   # gate นี้เริ่มผ่านที่ N ~3,500-4,000
 
 # ชุด v2 เขียนแยกโฟลเดอร์ (config_v2.yaml: output_dir_key = dataset_v2_dir)
-# DATASET_DIR ด้านบนยังชี้ชุด v1 (dataset_mixed) ไว้ให้ 11-18/20-22 ใช้ต่อ ห้ามทับ
+# DATASET_DIR ด้านบนชี้ v3 แล้วตั้งแต่ 2026-12-25 ของ v1 อยู่ที่ DATASET_V1_DIR
 : "${DATASET_V2_DIR:=$PROJECT/dataset pipeline1/data/dataset_v2}"
 # ชุดที่ build ปัจจุบันเขียนออกมา ว่างโดยตั้งใจ: resolve_dataset_dir อ่าน
 # paths[fragments.output_dir_key] ของ $DATASET_CONFIG มาตั้งให้ ตั้งทับได้

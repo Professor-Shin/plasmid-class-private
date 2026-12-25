@@ -23,7 +23,8 @@ cuaim_modules
 cuaim_activate "$ENV_ML"
 
 cd "$PROJECT/tools-baseline"
-srun python -u shard_by_assembly.py
+resolve_tools_dirs
+srun python -u shard_by_assembly.py --config "$TOOLS_CONFIG"
 
 echo
 echo "The array size for 11_platon.sh / 12_mobsuite.sh is the shard count above."

@@ -45,7 +45,7 @@ banner "1/6  build a 20-fragment smoke input"
 cuaim_modules
 cuaim_activate "$ENV_ML"
 cd "$PROJECT/tools-baseline"
-python -u make_smoke_fasta.py --n-per-class 10 --out "$SMOKE/smoke.fasta"
+python -u make_smoke_fasta.py --config "$TOOLS_CONFIG" --n-per-class 10 --out "$SMOKE/smoke.fasta"
 
 banner "2/6  platon on the smoke input"
 conda deactivate 2>/dev/null || true

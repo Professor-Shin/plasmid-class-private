@@ -28,35 +28,36 @@ banner "collect and score the four published tools"
 cuaim_modules
 cuaim_activate "$ENV_ML"
 cd "$PROJECT/tools-baseline"
+resolve_tools_dirs
 
 echo "--- 1. Platon"
-srun python -u collect_platon.py
+srun python -u collect_platon.py --config "$TOOLS_CONFIG"
 
 echo
 echo "--- 2. MOB-suite"
-srun python -u collect_mobsuite.py
+srun python -u collect_mobsuite.py --config "$TOOLS_CONFIG"
 
 echo
 echo
 echo "--- 3. PLASMe"
-srun python -u collect_plasme.py
+srun python -u collect_plasme.py --config "$TOOLS_CONFIG"
 
 echo
 echo "--- 4. PlasmidHunter"
-srun python -u collect_plasmidhunter.py
+srun python -u collect_plasmidhunter.py --config "$TOOLS_CONFIG"
 
 echo
 echo "--- 5. score all four with the retrained baselines' metrics"
-srun python -u score_tools.py
+srun python -u score_tools.py --config "$TOOLS_CONFIG"
 
 echo
 echo "--- 6. what each tool cost (wall clock, CPU seconds, peak RSS)"
 # Non-fatal: a missing timing record is a gap in the methods section, not a
 # reason to throw away the results that were just scored.
-srun python -u collect_runtime.py --logs "$SERVER_LOGS" \
+srun python -u collect_runtime.py --config "$TOOLS_CONFIG" --logs "$SERVER_LOGS" \
   || echo "    (collect_runtime.py failed; non-fatal, the scores above stand)"
 
 banner "tool baselines scored"
-echo "wrote into $PROJECT/baseline/results_mixed/:"
+echo "wrote into the results_dir of $(basename "$TOOLS_CONFIG"):"
 ls -la "$PROJECT/baseline/results_mixed/" \
   | grep -E "tool_baselines|tool_runtime|predictions_" || true

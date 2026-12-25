@@ -8,7 +8,10 @@
 #SBATCH --mem=64G
 #SBATCH --time=08:00:00
 #
-# The fifth baseline: Zou et al. 2022, retrained on the mixed-length dataset.
+# The fifth baseline: Zou et al. 2022, retrained on the current dataset -
+# v3 since 2026-12-25, through BASELINE_CONFIG (server/env.sh). Nothing here
+# names a dataset directly any more; to retrain on v1 instead, submit with
+# BASELINE_CONFIG=$PROJECT/baseline/config.yaml DATASET_DIR="$DATASET_V1_DIR".
 #
 # It is the odd one out in two ways and both are deliberate:
 #
@@ -28,8 +31,11 @@
 # alongside them inside the cpu40h cap rather than queueing behind them.
 #
 # Resumable in the part that takes the time: the 6-mer counts are cached as
-# baseline/cache_mixed/zou_k6c_<split>.npy and reused, so a resubmit after a
-# failed training re-reads them instead of re-counting 2.4 Gbp.
+# <cache_dir>/zou_k6c_<split>.npy and reused, so a resubmit after a failed
+# training re-reads them instead of re-counting the whole dataset. cache_dir
+# comes from BASELINE_CONFIG, so v1 and v3 counts never mix: cache_mixed for
+# v1, cache_v3 for v3. v3 is 7.8 Gbp against v1's 2.4, so the first pass is
+# roughly three times the wall clock of the v1 one.
 #
 # Submitting it by hand needs the account flag, which only submit_all.sh adds:
 #   sbatch --account="$CUAIM_ACCOUNT" server/18_zou.sh
@@ -62,10 +68,18 @@ done
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$(( ${SLURM_CPUS_PER_TASK:-8} < 8 ? ${SLURM_CPUS_PER_TASK:-8} : 8 ))}"
 echo "  OMP_NUM_THREADS=$OMP_NUM_THREADS of ${SLURM_CPUS_PER_TASK:-?} allocated"
 
-srun python -u run_zou_mixed.py ${ZOU_ARGS:-}
+# --config ต้องส่งเสมอ: default ในโค้ดคือ baseline/config.yaml ซึ่งยังเป็น v1 และ
+# เขียนลง results_mixed/ ที่ห้ามทับ env.sh ตั้ง BASELINE_CONFIG เป็น config_v3.yaml
+srun python -u run_zou_mixed.py --config "$BASELINE_CONFIG" ${ZOU_ARGS:-}
 
 banner "Zou retrained"
-ls -la "$PROJECT/baseline/results_mixed/" | grep -E "zou_mixed" || true
+BASELINE_RESULTS="$(python - "$BASELINE_CONFIG" <<'PYEOF'
+import sys, pathlib, yaml
+p = pathlib.Path(sys.argv[1]).resolve()
+print((p.parent / yaml.safe_load(p.read_text(encoding="utf-8"))["results_dir"]).resolve())
+PYEOF
+)"
+ls -la "$BASELINE_RESULTS/" | grep -E "zou_mixed" || true
 echo
 echo "Both variants are in the table: 'zou' is the published pipeline on raw"
 echo "6-mer counts, 'zou_lengthnorm' the same model on per-fragment frequencies."

@@ -216,9 +216,11 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 `CORE_GENE_MIN=2` `CHROMID_POLICY=separate` `N_SHARDS=8` `FRAG_CAP=8`
 **Slurm** ไม่ใช่ sbatch
 **ต้องระวัง** `PROJECT` default เป็น placeholder ต้องตั้งใน `env.local.sh` (gitignored)
-มีแต่ `00` ที่เช็ก · `DATASET_DIR` `REPO` `SHARD_DIR` `TOOL_OUT` `SERVER_LOGS` `SNAPSHOT_DIR`
-เป็น `export X=...` **ตรง ๆ ไม่ใช่ `:=`** ตั้งทับจากข้างนอกไม่ได้ · `DATASET_DIR`
-ล็อก v1 ไว้ สาย v2/v3 ต้องใช้ `DATASET_V2_DIR` · `TARGET_ASSEMBLIES` default 1000
+มีแต่ `00` ที่เช็ก · `REPO` `SERVER_LOGS` `SNAPSHOT_DIR` เป็น `export X=...`
+**ตรง ๆ ไม่ใช่ `:=`** ตั้งทับจากข้างนอกไม่ได้ · ส่วน `DATASET_DIR` `SHARD_DIR` `TOOL_OUT`
+เปลี่ยนเป็น `:=` แล้วตั้งแต่ 2026-12-25 และ**ชี้ v3** (`dataset_v3` `shards_v3` `out_v3`)
+ของ v1 อยู่ที่ `DATASET_V1_DIR` · `TOOLS_CONFIG` / `BASELINE_CONFIG` default เป็น
+`config_v3.yaml` ของแต่ละฝั่ง ทุกสคริปต์ต้องส่งต่อด้วย `--config` · `TARGET_ASSEMBLIES` default 1000
 ชุดใหญ่ต้องตั้งเอง — **แต่ตั้งแต่ v3 ค่านี้กับ `MAX_PER_SPECIES` ไม่มีผลแล้วถ้า config
 มีบล็อก `selection:`** `06_select.sh` จะใช้ค่าจาก config แทน · `META_DIR` **default
 เป็นค่าว่างโดยตั้งใจ** `resolve_meta_dir` เติมให้จาก config ตั้งเองได้แต่ต้องตรงกัน · `SHARDS_PER_TASK`
@@ -228,7 +230,9 @@ default 1 = พฤติกรรมเดิม (array task ละ shard) `HMM_
 ไม่ใช่ output ของเวอร์ชันไหน · `DATASET_OUT_DIR` **ว่างโดยตั้งใจเหมือน `META_DIR`**
 `resolve_dataset_dir` เติมให้จาก config · `DATASET_V2_DIR` ยังอยู่แต่ไม่มีใครใช้แล้ว
 หลัง 09 เลิกส่งให้ audit
-**แก้ล่าสุด** `b9f2228` 2026-12-20 — เพิ่ม `SHARDS_PER_TASK` กับ `HMM_CPUS` ให้ 08
+**แก้ล่าสุด** `(pending)` 2026-12-25 — ชี้ `DATASET_DIR`/`SHARD_DIR`/`TOOL_OUT` ไป v3
+และเพิ่ม `TOOLS_CONFIG` `BASELINE_CONFIG` `DATASET_V1_DIR` · ก่อนหน้า `b9f2228` 2026-12-20
+เพิ่ม `SHARDS_PER_TASK` กับ `HMM_CPUS` ให้ 08
 ขนานข้างในจ็อบได้ · ก่อนหน้า `d8141d7` เพิ่ม `DATASET_OUT_DIR` (ว่าง) คู่กับ `META_DIR`
 เพื่อให้ audit ของ 09 ตรวจชุดที่ build จริง
 
@@ -239,7 +243,10 @@ default 1 = พฤติกรรมเดิม (array task ละ shard) `HMM_
 `timed_tool` ห่อด้วย `_timed_run.py` เก็บ wall/CPU/RSS · `shard_for_task` แปลง
 array index เป็นบรรทัดของ manifest · `resolve_meta_dir` อ่าน `paths.metadata_dir`
 จาก `$DATASET_CONFIG` ด้วย pyyaml แล้วตั้ง/ตรวจ `$META_DIR` · `resolve_dataset_dir`
-ทำแบบเดียวกันกับ `paths[fragments.output_dir_key]` แล้วตั้ง/ตรวจ `$DATASET_OUT_DIR`
+ทำแบบเดียวกันกับ `paths[fragments.output_dir_key]` แล้วตั้ง/ตรวจ `$DATASET_OUT_DIR` ·
+`resolve_tools_dirs` อ่าน `shard_dir`/`out_dir`/`dataset_dir`/`results_dir` จาก
+`$TOOLS_CONFIG` แล้ว **`return 1` ถ้า `SHARD_DIR`/`TOOL_OUT`/`DATASET_DIR` ของ shell
+ไม่ตรง** — กันกรณีที่เครื่องมือไปเจอ shard ของชุดเก่าแล้วข้ามทุกตัวโดยไม่มี error
 **Slurm** ไม่ใช่ sbatch
 **ต้องระวัง** ทุก job ต้องเรียก `cuaim_modules` เอง batch job ไม่รับโมดูลจากเทอร์มินัล
 ที่ submit · `shard_for_task` ล้มถ้าไม่มี `manifest.csv` (ต้องรัน 10 ก่อน) ·
@@ -411,13 +418,14 @@ PREP กับ MERGE เป็นงานเธรดเดียว ให้ 
 
 ### `server/10_shard.sh`
 **ทำอะไร** แบ่ง test split เป็น FASTA หนึ่งไฟล์ต่อหนึ่ง assembly ให้ 4 เครื่องมือสำเร็จรูป
-**ทำงานยังไง** `cd tools-baseline && srun python shard_by_assembly.py` อ่าน
-`tools-baseline/config.yaml` เขียน `shards/*.fasta` และ `manifest.csv`
+**ทำงานยังไง** `cd tools-baseline` → `resolve_tools_dirs` → `srun python
+shard_by_assembly.py --config "$TOOLS_CONFIG"` เขียน `shards_v3/*.fasta` และ `manifest.csv`
 **Slurm** cpu / cpu40h / 2 cpu / 8G / 01:00:00
-**ต้องระวัง** **ชี้ v1** ผ่าน config ของ tools-baseline ไม่ใช่ env · ต้องรันก่อน
-11/12/13/16/17 · จำนวนแถวใน manifest คือขนาด array (116 ใน v1) · รันกับชุดใหม่
-โดยไม่เปลี่ยน config **จะลบ shard ของ v1 ทิ้ง**
-**แก้ล่าสุด** `8ed6630` 2026-10-26 — จัดสคริปต์ให้ตรงกับคู่มือเซิร์ฟเวอร์
+**ต้องระวัง** ชี้ชุดไหนมาจาก `$TOOLS_CONFIG` (default v3) ไม่ใช่ env — และ
+`resolve_tools_dirs` หยุดงานถ้า env กับ config ไม่ตรงกัน · ต้องรันก่อน 11/12/13/16/17 ·
+จำนวนแถวใน manifest คือขนาด array (116 ใน v1 · ของ v3 ยังไม่รู้จนกว่าจะรัน) ·
+shard ของ v1 อยู่คนละโฟลเดอร์ (`shards/`) จึงไม่ถูกทับอีกแล้ว
+**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` และตรวจ env กับ config ให้ตรงกัน
 
 ### `server/11_platon.sh` · `12_mobsuite.sh` · `16_plasme.sh` · `17_plasmidhunter.sh`
 **ทำอะไร** รันเครื่องมือสำเร็จรูปหนึ่งตัวต่อหนึ่ง shard ต่อหนึ่ง array task
@@ -443,8 +451,10 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 `verify_plasme_modes.py`, ตรวจ schema ของ PlasmidHunter
 **Slurm** cpu / cpu40h / 8 cpu / 16G / 03:00:00
 **ต้องระวัง** ต้องรัน 10 ก่อน · ต้องผ่านก่อน 14 (`submit_all` ผูก `afterok`) ·
-`rm -rf` โฟลเดอร์ smoke เดิมทุกครั้ง
-**แก้ล่าสุด** `89cdc2d` 2026-11-04 — ตรวจกฎของ Platon บน shard ที่ทั้งสองโหมดรันได้จริง
+`rm -rf` โฟลเดอร์ smoke เดิมทุกครั้ง · `make_smoke_fasta.py` รับ `--config "$TOOLS_CONFIG"`
+แล้วตั้งแต่ 2026-12-25 ส่วนอีก 5 ขั้นอ่าน shard จาก `$SHARD_DIR` ของ env
+**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` ให้ `make_smoke_fasta.py` ·
+ก่อนหน้า `89cdc2d` 2026-11-04 — ตรวจกฎของ Platon บน shard ที่ทั้งสองโหมดรันได้จริง
 
 ### `server/14_collect_score.sh`
 **ทำอะไร** รวมผลสี่เครื่องมือเป็นตารางระดับ fragment แล้วให้คะแนนด้วย metric
@@ -452,10 +462,12 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 **ทำงานยังไง** `collect_{platon,mobsuite,plasme,plasmidhunter}.py` → `score_tools.py`
 → `collect_runtime.py` (ขั้นสุดท้ายล้มได้โดยไม่ fail)
 **Slurm** cpu / cpu40h / 4 cpu / 16G / 01:00:00
-**ต้องระวัง** collector ล้มถ้า shard ไม่ครบ (ตั้งใจ) · **เขียนลง `baseline/results_mixed/`
-ซึ่งเป็นผล v1 ที่ CLAUDE.md สั่งห้ามเขียนทับ** รันกับชุดใหม่ต้องแก้
-`tools-baseline/config.yaml` ก่อน
-**แก้ล่าสุด** `9fb95d6` 2026-11-02 — submit สามเครื่องมือที่ขาด และไม่แตะสองตัวที่เสร็จแล้ว
+**ต้องระวัง** collector ล้มถ้า shard ไม่ครบ (ตั้งใจ) · ทั้ง 6 คำสั่งส่ง
+`--config "$TOOLS_CONFIG"` แล้ว ผลจึงลง `results_dir` ของ config นั้น (v3 → `results_v3/`)
+**ไม่ทับ `baseline/results_mixed/` ของ v1 อีกแล้ว** · `resolve_tools_dirs` หยุดงาน
+ถ้า env กับ config ไม่ตรงกัน
+**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` ทุกคำสั่งและเลิกฮาร์ดโค้ด results_mixed ·
+ก่อนหน้า `9fb95d6` 2026-11-02
 
 ### `server/15_tools_serial.sh`
 **ทำอะไร** รันทุก shard ของเครื่องมือหนึ่งตัวใน job เดียว แทน array
@@ -469,13 +481,32 @@ shard ที่ขาด
 
 ### `server/18_zou.sh`
 **ทำอะไร** retrain baseline ของ Zou et al. 2022 (6-mer MLP)
-**ทำงานยังไง** `cd baseline && srun python run_zou_mixed.py ${ZOU_ARGS:-}` เช็กว่ามี
-train/val/test ครบใน `$DATASET_DIR` ก่อน · cache 6-mer ที่ `baseline/cache_mixed/`
+**ทำงานยังไง** `cd baseline && srun python run_zou_mixed.py --config "$BASELINE_CONFIG"
+${ZOU_ARGS:-}` เช็กว่ามี train/val/test ครบใน `$DATASET_DIR` ก่อน · cache 6-mer ที่
+`<cache_dir>` ของ config (v3 → `baseline/cache_v3/`)
 **Slurm** cpu / cpu40h / 16 cpu / 64G / 08:00:00
-**ต้องระวัง** **ไม่ส่ง `--config`** และ `DATASET_DIR` ล็อก v1 ผ่าน env ไม่ได้ ผลจึงเป็น
-ของ v1 เสมอ ถึงแม้ `run_zou_mixed.py` จะรับ `--config` ได้ก็ต้องส่งผ่าน `ZOU_ARGS` เอง ·
-เขียนผลลง `baseline/results_mixed/`
-**แก้ล่าสุด** `9aaba4a` 2026-11-02 — เลิกพึ่ง unzip และบอกว่า PROJECT ตั้งที่ไหนจริง
+**ต้องระวัง** ส่ง `--config "$BASELINE_CONFIG"` แล้ว (default `baseline/config_v3.yaml`)
+ผลจึงลง `results_v3/` ไม่ทับ `results_mixed/` · จะ retrain บน v1 ต้องตั้งทั้ง
+`BASELINE_CONFIG=.../baseline/config.yaml` และ `DATASET_DIR="$DATASET_V1_DIR"` **พร้อมกัน**
+เพราะ precheck อ่าน env ส่วนตัวโมเดลอ่าน config · v3 7.8 Gbp เทียบ v1 2.4 Gbp
+รอบแรกที่ยังไม่มี cache จึงนานกว่าราวสามเท่า อาจชน 8 ชม. — ส่งซ้ำได้ cache จะถูกใช้ต่อ
+**แก้ล่าสุด** `(pending)` 2026-12-25 — ส่ง `--config` และเลิกฮาร์ดโค้ด results_mixed ·
+ก่อนหน้า `9aaba4a` 2026-11-02
+
+### `server/19_composition.sh`
+**ทำอะไร** รัน composition baseline ห้าตัว (gc_only, ori_only, gc+ori, kmer5,
+kmer5+gc+ori) บนชุดปัจจุบัน
+**ทำงานยังไง** `cd baseline` → เช็ก train/val/test ครบใน `$DATASET_DIR` →
+`srun python run_composition.py --config "$BASELINE_CONFIG" ${COMPOSITION_ARGS:-}`
+→ `ls` ผลใน `results_dir` ของ config
+**Slurm** cpu / cpu40h / 16 cpu / 64G / 24:00:00
+**ต้องระวัง** **สคริปต์ใหม่ 2026-12-25 ยังไม่เคยรัน** · 24 ชม. ตั้งเผื่อไว้เพราะ
+ไม่มีใครเคยจับเวลางานนี้บน 7.8 Gbp (v1 รันบนแล็ปท็อป) ลดลงได้เมื่อมีตัวเลขจริง ·
+resumable ผ่าน cache `comp_kmer5_<split>.npy` / `comp_aux_<split>.npy` ต่อ split ·
+**ไม่รวม PlasFlow กับ PlasClass** สองตัวนั้นรันครั้งสุดท้ายบนชุด 5-kb เดิม
+(`baseline/results/`) ไม่เคยรันบนชุดความยาวผสม และ `prepare_features.py` ยังเข้ารหัส
+เป็น `(n_fragments, 5000)` อยู่ จะเอาขึ้น v3 ต้องตัดสินใจแยก
+**แก้ล่าสุด** `(pending)` 2026-12-25 — สร้างไฟล์
 
 ### `server/20_esm_embed.sh`
 **ทำอะไร** สร้าง ESM-2 embedding ของทุก ORF ของทุก fragment ทีละ shard
@@ -912,9 +943,13 @@ identity ของ dataset** · รัน `--regimes/--variants` ย่อยจ
 
 # `tools-baseline/` — เครื่องมือสำเร็จรูปที่เทรนมาแล้ว
 
-`tools-baseline/config.yaml` เป็น config เดียว ชี้ `dataset_mixed` (v1) และ
-**`results_dir: ../baseline/results_mixed`** ซึ่งเป็นผล v1 ที่ CLAUDE.md ห้ามเขียนทับ
-ทุกสคริปต์รับ `--config` ได้ แต่ **ไม่มีสคริปต์ใน `server/` ที่ส่งให้** ทั้งหมดจึงใช้ v1
+มีสอง config: `config.yaml` (v1 — `dataset_mixed`, `results_mixed`, `shards`, `out`)
+และ `config_v3.yaml` (สร้าง 2026-12-25 — `dataset_v3`, `../baseline/results_v3`,
+`shards_v3`, `out_v3`) ยืนยันด้วย `yaml.safe_load` แล้วว่าต่างกัน**แค่สี่คีย์นี้**
+ทุกสคริปต์รับ `--config` และตั้งแต่ 2026-12-25 `server/10 13 14` **ส่งให้แล้ว** ผ่าน
+`$TOOLS_CONFIG` (default v3) ส่วน `12_mobsuite.sh` อ่าน `min_length` จากไฟล์เดียวกัน
+`11/16/17` ไม่ต้องใช้ config เพราะอ่าน shard จาก `$SHARD_DIR` ซึ่ง `resolve_tools_dirs`
+บังคับให้ตรงกับ config อยู่แล้ว
 
 ### `tools-baseline/toolbase/{cfg,parse,rules}.py`
 **ทำอะไร** `cfg.py` โหลด config และ import เมตริกจาก `baseline/` · `parse.py` อ่านผล

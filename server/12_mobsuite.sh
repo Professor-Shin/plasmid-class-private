@@ -76,7 +76,7 @@ for f in --num_threads -n; do
   fi
 done
 
-MIN_LEN="$(awk -F': *' '/min_length/ {print $2; exit}' "$PROJECT/tools-baseline/config.yaml" 2>/dev/null || echo 1000)"
+MIN_LEN="$(awk -F': *' '/min_length/ {print $2; exit}' "$TOOLS_CONFIG" 2>/dev/null || echo 1000)"
 LEN_ARGS=()
 if grep -q -- "--min_length" <<<"$MOB_HELP"; then
   LEN_ARGS=(--min_length "${MIN_LEN:-1000}")

@@ -116,6 +116,44 @@ PYEOF
   echo "  data  | $DATASET_OUT_DIR"
 }
 
+# ตรวจว่า SHARD_DIR / TOOL_OUT / dataset ของ shell ตรงกับ $TOOLS_CONFIG
+# เหตุผลเดียวกับ resolve_meta_dir: ชื่อ shard กับไฟล์ใน out/ ไม่ได้บอกว่ามาจากชุดไหน
+# ถ้าสองฝั่งไม่ตรงกัน เครื่องมือจะเห็น shard ของชุดเก่าแล้วข้ามทุกตัวโดยไม่มี error
+# ต้องเรียกหลัง cuaim_activate เพราะใช้ pyyaml
+resolve_tools_dirs() {
+  local cfg="${TOOLS_CONFIG:?ตั้ง TOOLS_CONFIG ก่อน (server/env.sh ตั้งให้แล้ว)}"
+  [[ -r "$cfg" ]] || { echo "FATAL: อ่าน config ไม่ได้: $cfg" >&2; return 1; }
+  local vals
+  vals="$(python - "$cfg" <<'PYEOF'
+import sys, pathlib, yaml
+p = pathlib.Path(sys.argv[1]).resolve()
+cfg = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+for key in ("shard_dir", "out_dir", "dataset_dir", "results_dir"):
+    print((p.parent / cfg[key]).resolve())
+PYEOF
+)" || { echo "FATAL: อ่าน path keys จาก $cfg ไม่ได้" >&2; return 1; }
+  local want_shard want_out want_data want_res
+  { read -r want_shard; read -r want_out; read -r want_data; read -r want_res; } <<< "$vals"
+
+  if [[ "$SHARD_DIR" != "$want_shard" || "$TOOL_OUT" != "$want_out" \
+        || "$DATASET_DIR" != "$want_data" ]]; then
+    echo "FATAL: shell กับ $(basename "$cfg") ชี้คนละชุดข้อมูล" >&2
+    echo "       SHARD_DIR   = $SHARD_DIR" >&2
+    echo "       config      = $want_shard" >&2
+    echo "       TOOL_OUT    = $TOOL_OUT" >&2
+    echo "       config      = $want_out" >&2
+    echo "       DATASET_DIR = $DATASET_DIR" >&2
+    echo "       config      = $want_data" >&2
+    echo "       แก้ฝั่งใดฝั่งหนึ่งให้ตรงกัน แล้วรันใหม่" >&2
+    return 1
+  fi
+  echo "  tools | $(basename "$cfg")"
+  echo "  data  | $DATASET_DIR"
+  echo "  shard | $SHARD_DIR"
+  echo "  out   | $TOOL_OUT"
+  echo "  res   | $want_res"
+}
+
 # Run one of the external tools under whichever runtime env.sh selects, so that
 # falling back from bioconda to a Singularity image is a one-variable change.
 #   run_tool platon <args...>   |   run_tool mob_recon <args...>
