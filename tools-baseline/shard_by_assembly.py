@@ -30,6 +30,7 @@ The FASTA is streamed, never loaded: test.fasta alone is 367 MB.
 from __future__ import annotations
 
 import argparse
+import collections
 import sys
 import time
 from pathlib import Path
@@ -95,7 +96,30 @@ def main():
         for stale in shard_dir.glob("*.fasta"):
             stale.unlink()
         t0 = time.time()
-        handles = {}
+        # One open handle per shard does not scale. v1 had 116 shards; v3 test has
+        # 5,470 and the soft nofile limit is 1,024 (hard 4,096, so raising it would
+        # not have been enough either) - job 442993 died with EMFILE after 1,021
+        # shards. The FASTA is emitted in CSV order and the CSV is grouped by
+        # assembly (measured on v3 test: 5,470 runs for 5,470 distinct accessions,
+        # none revisited), so a small cache evicts only handles that are finished.
+        # Reopening with "ab" is safe because every stale *.fasta was unlinked just
+        # above; truncating here would silently drop a revisited shard's earlier
+        # fragments if the ordering ever changed.
+        max_open = 64
+        handles = collections.OrderedDict()
+        shards_written = set()
+
+        def handle_for(shard):
+            fh = handles.get(shard)
+            if fh is not None:
+                handles.move_to_end(shard)
+                return fh
+            while len(handles) >= max_open:
+                handles.popitem(last=False)[1].close()
+            fh = handles[shard] = open(shard_dir / f"{shard}.fasta", "ab")
+            shards_written.add(shard)
+            return fh
+
         try:
             written, expected = 0, table["fragment_id"].to_numpy()
             for i, (name, seq) in enumerate(data.iter_fasta(dataset_dir / f"{split}.fasta")):
@@ -105,10 +129,7 @@ def main():
                     raise ValueError(
                         f"{split}: FASTA record {i} is {name}, CSV says "
                         f"{expected[i] if i < len(expected) else '<past end>'}")
-                shard = shard_of[name]
-                fh = handles.get(shard)
-                if fh is None:
-                    fh = handles[shard] = open(shard_dir / f"{shard}.fasta", "wb")
+                fh = handle_for(shard_of[name])
                 fh.write(b">" + name.encode() + b"\n")
                 for off in range(0, len(seq), 70):
                     fh.write(seq[off:off + 70] + b"\n")
@@ -122,18 +143,25 @@ def main():
         finally:
             for fh in handles.values():
                 fh.close()
-        log(f"wrote {len(handles)} shards in {time.time() - t0:.0f}s")
+        log(f"wrote {len(shards_written)} shards in {time.time() - t0:.0f}s")
 
     # The manifest IS the array mapping: task $SLURM_ARRAY_TASK_ID reads line i+1.
+    # Grouped once rather than a `table[key] == shard` scan per shard: that is
+    # O(shards x rows), which cost nothing at v1's 116 shards and is 5,470 full
+    # passes over 60,665 rows on v3.
+    grouped = table.groupby(key, sort=False)
+    n_fragments = grouped.size()
+    n_plasmid = grouped["label"].apply(lambda col: int((col == 1).sum()))
+    total_bp = grouped["length"].sum()
+
     rows = []
     for shard in order:
-        sel = table[key] == shard
         path = shard_dir / f"{shard}.fasta"
         rows.append({
             "shard": shard,
-            "n_fragments": int(sel.sum()),
-            "n_plasmid": int((table.loc[sel, "label"] == 1).sum()),
-            "bp": int(table.loc[sel, "length"].sum()),
+            "n_fragments": int(n_fragments[shard]),
+            "n_plasmid": int(n_plasmid[shard]),
+            "bp": int(total_bp[shard]),
             "fasta": path.name,
             "fasta_bytes": path.stat().st_size if path.exists() else 0,
         })

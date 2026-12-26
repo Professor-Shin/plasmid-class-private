@@ -970,10 +970,19 @@ NaN ของ RDS ถือเป็น chromosome
 ### `tools-baseline/shard_by_assembly.py`
 **ทำอะไร** แบ่ง split หนึ่งเป็น FASTA รายละ assembly พร้อม manifest และ index ของ fragment
 **ใครเรียก** `server/10_shard.sh`
+**ทำงานยังไง** อ่านตาราง split → ถ้า shard ไม่ครบจะลบ `*.fasta` ทั้งหมดแล้วเขียนใหม่ →
+สตรีม `<split>.fasta` ครั้งเดียว เขียนลง handle ของ shard ที่ `handle_for()` จ่ายให้ →
+`groupby` ครั้งเดียวสร้าง `manifest.csv` (แถวที่ i+1 = array task i)
 **ต้องระวัง** default config ชี้ v1 · `shard_dir` เป็น `tools-baseline/shards`
 **ไม่แยกตามเวอร์ชัน** รันกับชุดใหม่โดยไม่เปลี่ยน config **จะลบ shard ของ v1** ·
-ถ้ามี shard ไม่ครบจะลบ `*.fasta` ทั้งหมดแล้วเขียนใหม่
-**แก้ล่าสุด** `aba11ed` 2026-11-02
+`handle_for()` เปิดไฟล์ได้พร้อมกันมากสุด `max_open = 64` แล้ว evict แบบ LRU เพราะ
+soft nofile limit ของคลัสเตอร์คือ 1,024 (hard 4,096) แต่ v3 test มี 5,470 shard —
+job 442993 ตายด้วย EMFILE ที่ shard ที่ 1,021 · การ evict ปลอดภัยเพราะ CSV เรียงเป็นกลุ่ม
+ตาม assembly อยู่แล้ว (วัดบน v3 test: 5,470 ช่วงต่อ 5,470 accession ไม่มีตัวไหนย้อนกลับมา)
+และ reopen ใช้ `"ab"` ไม่ใช่ `"wb"` จึงไม่ตัดของเดิมทิ้งถ้าลำดับเปลี่ยนไปในอนาคต ·
+`len(handles)` ไม่ใช่จำนวน shard อีกต่อไป ต้องใช้ `shards_written`
+**แก้ล่าสุด** `<pending>` 2026-12-27 — แก้ EMFILE ที่ 5,470 shard และเลิกสแกนตาราง
+ทั้งใบหนึ่งรอบต่อหนึ่ง shard ตอนสร้าง manifest
 
 ### `tools-baseline/collect_{platon,mobsuite,plasme,plasmidhunter}.py`
 **ทำอะไร** รวมผลของเครื่องมือหนึ่งตัวทุก shard เป็นตารางระดับ fragment
