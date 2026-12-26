@@ -774,7 +774,11 @@ child ตัวเดียว หน่วย KiB · JSON ไม่ใช่ต
 `config_v3_server.yaml` สร้าง 2026-12-23 ต่างจาก `config_v2_server.yaml` **แค่สี่ path
 เท่านั้น** ยืนยันด้วย `yaml.safe_load` เทียบคีย์ต่อคีย์แล้วว่าไม่มีคีย์อื่นต่าง · หัวไฟล์เขียน
 `--config config_v3_server.yaml` ถูกต้องแล้ว ไม่ใช่ของ v1 ที่ติดมา · `baseline_dir:
-../baseline/results_v3` **ยังไม่มีอยู่จริง** เหมือนกัน · `esm.shards` ปรับเป็น
+../baseline/results_v3` **ยังไม่มีอยู่จริง** เหมือนกัน · **`variants` เหลือสองตัว**
+ตั้งแต่ 2026-12-26 (`esm2` กับ `esm2+gc+ori`) สองบรรทัดของ `esm2+gc`/`esm2+ori` ถูก
+คอมเมนต์ไว้ในไฟล์ เอากลับมาได้โดยไม่ต้องเทรนของเดิมซ้ำเพราะ `results_v3/partial`
+ถูกข้าม · ladder จึงเป็น 2 variant × 2 regime × 5 seed = 20 run ไม่ใช่ 40 ·
+`esm.shards` ปรับเป็น
 **40/10/10** เมื่อ 2026-12-25 หลัง job 442241 พิมพ์จำนวน fragment ออกมา (train 257,267 /
 validation 60,660 / test 60,665 → 6,432 / 6,066 / 6,067 ต่อ shard ซึ่งเท่ากับ ~6.6k ของ v1
 ที่วัดได้ ~10 นาทีและ ~310 MiB ต่อ shard) ทั้ง pass คาด ~9.9 ชม. [ถอด จาก 0.098 s/fragment
