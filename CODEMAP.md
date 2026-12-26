@@ -981,7 +981,7 @@ job 442993 ตายด้วย EMFILE ที่ shard ที่ 1,021 · ก�
 ตาม assembly อยู่แล้ว (วัดบน v3 test: 5,470 ช่วงต่อ 5,470 accession ไม่มีตัวไหนย้อนกลับมา)
 และ reopen ใช้ `"ab"` ไม่ใช่ `"wb"` จึงไม่ตัดของเดิมทิ้งถ้าลำดับเปลี่ยนไปในอนาคต ·
 `len(handles)` ไม่ใช่จำนวน shard อีกต่อไป ต้องใช้ `shards_written`
-**แก้ล่าสุด** `<pending>` 2026-12-27 — แก้ EMFILE ที่ 5,470 shard และเลิกสแกนตาราง
+**แก้ล่าสุด** `64acdd9` 2026-12-27 — แก้ EMFILE ที่ 5,470 shard และเลิกสแกนตาราง
 ทั้งใบหนึ่งรอบต่อหนึ่ง shard ตอนสร้าง manifest
 
 ### `tools-baseline/collect_{platon,mobsuite,plasme,plasmidhunter}.py`
