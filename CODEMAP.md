@@ -461,7 +461,7 @@ job 443009 วัดแล้วว่า mob_recon/PLASMe/PlasmidHunter ให�
 เคยถูก cpu40h ปฏิเสธ** (`QOSMaxSubmitJobPerUserLimit`) ให้ใช้ `15_tools_serial.sh` แทน ·
 16 เช็กสำเร็จจากไฟล์ ไม่ใช่ exit code เพราะ PLASMe exit 0 ตอน error หลายแบบ
 และ 16G ใน header น้อยไปสำหรับ DB 12 GB ใช้ค่าของ `submit_all` (32G)
-**แก้ล่าสุด** ทั้งสี่ `<pending>` 2026-12-27 — เปลี่ยนเป็นหนึ่ง task หลาย shard
+**แก้ล่าสุด** ทั้งสี่ `53bd3bc` 2026-12-27 — เปลี่ยนเป็นหนึ่ง task หลาย shard
 ยก setup ขึ้นเหนือลูป และลด CPU ต่อ task จาก 8 เป็น 4
 
 ### `server/13_smoke_tools.sh`
@@ -601,7 +601,7 @@ task เดินหลาย shard — `PER_TASK` ที่พิมพ์อ�
 จาก `SLURM_ARRAY_TASK_MAX` · `%throttle` มาจาก `TOOL_THROTTLE` (platon 3 · plasme 4 ·
 plasmidhunter 2 · mobsuite 1) **ซึ่งรวมกันต้องไม่เกิน `MAX_PARALLEL`** เพราะ 40 CPU
 เป็นเพดานต่อผู้ใช้ · ไม่ครอบคลุม 00–09, 19, 23
-**แก้ล่าสุด** `<pending>` 2026-12-27 — จำกัดขนาด array และแบ่ง throttle รายเครื่องมือ
+**แก้ล่าสุด** `53bd3bc` 2026-12-27 — จำกัดขนาด array และแบ่ง throttle รายเครื่องมือ
 
 ### `server/probe_server.sh` · `server/_fetch_gtdb_markers.sh` · `server/_smoke_core_gene.sh`
 **ทำอะไร** `probe_server.sh` สำรวจคลัสเตอร์แบบอ่านอย่างเดียว (QoS, partition, glibc,
