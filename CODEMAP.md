@@ -492,13 +492,21 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 
 ### `server/15_tools_serial.sh`
 **ทำอะไร** รันทุก shard ของเครื่องมือหนึ่งตัวใน job เดียว แทน array
-**ทำงานยังไง** รับ `platon|mobsuite|plasme|plasmidhunter` แล้ว `xargs -P` เรียก
-11/12/16/17 ทีละ shard ด้วย `SLURM_ARRAY_TASK_ID=<n> bash <script>`
-**Slurm** cpu / cpu40h / 40 cpu / 64G / 1-00:00:00
+**ทำงานยังไง** รับ `platon|mobsuite|plasme|plasmidhunter` → แบ่ง manifest เป็น
+`TOOL_BLOCKS` (default `PAR x 8`) ก้อนติดกัน → `xargs -P $PAR` เรียก 11/12/16/17
+ก้อนละครั้งด้วย `SHARD_RANGE="first-last"` → log ก้อนละไฟล์ชื่อตามบรรทัดเริ่มต้น
+**Slurm** cpu / cpu40h / 40 cpu / 64G / 2-00:00:00
 **ต้องระวัง** ต้องรัน 10 ก่อน · `#SBATCH` ของสคริปต์ลูกถูกเมิน เวลาจริงคือของ job รวม ·
-mem 64G = แค่ 12.8G ต่อ shard เมื่อขนาน 5 (`submit_all` ให้ 80G) · ส่งซ้ำจะทำเฉพาะ
-shard ที่ขาด
-**แก้ล่าสุด** `9fb95d6` 2026-11-02
+**นี่คือทางเดียวที่รัน v3 ได้** เพราะ cpu40h ปฏิเสธ array เกิน **30 element**
+ด้วย `QOSMaxSubmitJobPerUserLimit` (วัดด้วย bisect 2026-12-27: 30 ผ่าน 31 ไม่ผ่าน)
+และ v3 test มี 5,470 shard · **ส่งเป็นก้อนไม่ใช่ทีละ shard** เพราะ 11/12/16/17
+ยก setup ขึ้นเหนือลูปแล้ว ถ้าเรียกทีละ shard จะจ่าย setup 5,470 รอบ ·
+`CPUS_PER_TOOL` **ถูกคำนวณใหม่ที่นี่เป็น `CPUS / PAR`** เพราะ env.sh ตั้งมันจาก
+`SLURM_CPUS_PER_TASK` ซึ่งในที่นี้คือ 40 ทั้งก้อน ไม่ใช่โควตาของ shard เดียว ·
+PLASMe ไม่ถูกหรี่เหลือ 2 อีกแล้ว — probe วัด peak RSS ได้ 2.0–2.1 GiB ต่ำกว่า Platon
+ที่ 3.4 GiB · ส่งซ้ำจะทำเฉพาะ shard ที่ขาด แต่ก้อนที่ล้มจะหยุดทั้งก้อน
+**แก้ล่าสุด** `<pending2>` 2026-12-27 — ส่งเป็นก้อนด้วย `SHARD_RANGE` และคำนวณ
+`CPUS_PER_TOOL` เองแทนที่จะรับมาจาก allocation
 
 ### `server/18_zou.sh`
 **ทำอะไร** retrain baseline ของ Zou et al. 2022 (6-mer MLP)
