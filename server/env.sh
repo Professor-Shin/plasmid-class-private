@@ -37,10 +37,18 @@ HERE_ENV="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # against check_qos on the live cluster (unlike the GPU wall clock below).
 : "${QOS_CPU:=cpu40h}"
 : "${PART_CPU:=cpu}"
-: "${CPUS_PER_TOOL:=8}"
-# 5 x 8 = 40 CPUs. The manual (5.1.2) warns that limits may apply to the COMBINED
-# activity of a user or QoS, so the array is throttled to stay inside 40 either way.
-: "${MAX_PARALLEL:=5}"
+# Follows the allocation when Slurm made one, so the tool's thread count can
+# never disagree with --cpus-per-task. The standalone default dropped from 8 to
+# 4 on 2026-12-27: the v3 timing probes (job 442996-442999, runtime.json) measured
+# cpu_seconds/wall_seconds of 1.69-4.70 across all four tools, so no tool was
+# using more than five of the eight CPUs it reserved, and the fourth to eighth
+# were idle for the whole run.
+: "${CPUS_PER_TOOL:=${SLURM_CPUS_PER_TASK:-4}}"
+# 10 x 4 = 40 CPUs, the cpu40h ceiling (sacctmgr: MaxTRESPU cpu=40). The manual
+# (5.1.2) warns that limits may apply to the COMBINED activity of a user or QoS,
+# so the throttle has to hold across every array running at once, not per job:
+# four tools submitted together need their %throttles to SUM to this.
+: "${MAX_PARALLEL:=10}"
 : "${MEM_PER_TOOL:=16G}"
 : "${TIME_PER_TOOL:=02:00:00}"
 

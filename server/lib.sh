@@ -251,6 +251,81 @@ shard_for_task() {
   awk -F',' -v n="$((idx + 1))" 'NR==n {print $1}' "$manifest"
 }
 
+# Run `body <manifest-line> <shard>` over the slice of the manifest that belongs
+# to this array task. Call it as the LAST command of a job script, never inside
+# an `if` or a `||` list - see the failure note below.
+#
+# Why a slice and not one shard per task: this cluster's MaxArraySize is 1001 and
+# that caps the array INDEX, not the task count, so `sbatch --array=2898` is
+# refused outright with "Invalid job array specification". v1's test split had
+# 116 shards and fitted; v3's has 5,470 and cannot be addressed one-per-task at
+# all. MaxJobCount is 10,000 besides, and four tools x 5,470 is 21,880 records.
+#
+# Why not fewer, bigger shards instead: job 443009 concatenated three assemblies
+# into one FASTA and compared every tool's per-contig output against the same
+# assemblies run separately. mob_recon, PLASMe and PlasmidHunter were identical;
+# Platon was not - Coverage moved on 80/80 contigs, "# ORFs" on 35/80 and RDS on
+# 7/80, because Prodigal trains its gene model on whatever is in the file. So the
+# tool still gets exactly one assembly per invocation; only the Slurm packaging
+# changed.
+#
+# How many shards a task takes:
+#   SHARDS_PER_TASK=<n>   explicit, wins over everything
+#   otherwise             ceil(shards / SLURM_ARRAY_TASK_MAX), so the array
+#                         covers the whole manifest whatever size it was
+#                         submitted at
+#   otherwise             1 (not an array job)
+# SHARD_RANGE="first-last" or "n" replaces the computed slice outright, which is
+# how a single shard anywhere in the manifest gets re-run by hand despite the
+# index cap.
+#
+# A failing shard aborts the whole task. That is deliberate: bash drops errexit
+# for the entire duration of a call made from `if` or `||` - nested functions and
+# subshells included - so "log it and carry on" would also silence every
+# unchecked mv, cp and mkdir inside the body. Retrying is cheap instead, because
+# each script skips shards that already have output; if one shard is broken for
+# good, step over it with SHARD_RANGE.
+foreach_shard() {
+  local manifest="$1" body="$2"
+  local task="${SLURM_ARRAY_TASK_ID:-1}"
+  local total per first last idx shard
+
+  [[ -f "$manifest" ]] || { echo "FATAL: no manifest $manifest - run 10_shard.sh" >&2; return 1; }
+  total=$(( $(wc -l < "$manifest") - 1 ))
+  (( total > 0 )) || { echo "FATAL: $manifest lists no shards" >&2; return 1; }
+
+  if [[ -n "${SHARDS_PER_TASK:-}" ]]; then
+    per="$SHARDS_PER_TASK"
+  elif [[ -n "${SLURM_ARRAY_TASK_MAX:-}" ]] && (( SLURM_ARRAY_TASK_MAX > 0 )); then
+    per=$(( (total + SLURM_ARRAY_TASK_MAX - 1) / SLURM_ARRAY_TASK_MAX ))
+    echo "  SHARDS_PER_TASK unset; derived $per from $total shards / array max $SLURM_ARRAY_TASK_MAX"
+  else
+    per=1
+    echo "  SHARDS_PER_TASK unset and no SLURM_ARRAY_TASK_MAX: one shard this task"
+  fi
+  (( per > 0 )) || { echo "FATAL: SHARDS_PER_TASK must be positive, got '$per'" >&2; return 1; }
+
+  if [[ -n "${SHARD_RANGE:-}" ]]; then
+    first="${SHARD_RANGE%%-*}"; last="${SHARD_RANGE##*-}"
+    echo "  SHARD_RANGE=$SHARD_RANGE replaces the slice this task would have taken"
+  else
+    first=$(( (task - 1) * per + 1 )); last=$(( first + per - 1 ))
+  fi
+  (( last > total )) && last=$total
+  if (( first > total )); then
+    echo "task $task starts at manifest line $first, past the $total shards on file: nothing to do"
+    return 0
+  fi
+
+  echo "task $task covers shards $first..$last of $total"
+  for (( idx = first; idx <= last; idx++ )); do
+    shard="$(shard_for_task "$manifest" "$idx")"
+    [[ -n "$shard" ]] || {
+      echo "FATAL: no shard on manifest line $((idx + 1)) of $manifest" >&2; return 1; }
+    "$body" "$idx" "$shard"
+  done
+}
+
 # Fail loudly and early rather than producing a half-written result directory.
 require_dirs() {
   local d

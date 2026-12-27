@@ -103,6 +103,25 @@ if [[ "$WHAT" == "all" || "$WHAT" == "tools" ]]; then
     echo "             resubmit this script - the manifest will then be read directly"
   fi
 
+  # MaxArraySize on this cluster is 1001 and it caps the array INDEX, not the
+  # task count, so a manifest longer than that cannot be addressed one task per
+  # shard at all - v3's test split has 5,470 and `sbatch --array=2898` is simply
+  # refused. The array is capped at ARRAY_MAX instead and each task walks a slice
+  # of the manifest; foreach_shard in lib.sh derives the slice width from
+  # SLURM_ARRAY_TASK_MAX, so it stays correct whatever ARRAY_MAX is set to.
+  ARRAY_MAX="${ARRAY_MAX:-500}"
+  N_TASKS="$N_SHARDS"
+  (( N_TASKS > ARRAY_MAX )) && N_TASKS="$ARRAY_MAX"
+  PER_TASK=$(( (N_SHARDS + N_TASKS - 1) / N_TASKS ))
+  echo "    array    $N_TASKS tasks x $PER_TASK shards each"
+
+  # The %throttles have to SUM to MAX_PARALLEL, because the 40-CPU cpu40h cap is
+  # per USER: four arrays each throttled to MAX_PARALLEL would ask for four times
+  # the quota and simply queue. They are split in proportion to the total wall
+  # clock the v3 probe measured per tool (job 442996-442999): platon 72.7 h,
+  # plasme 126.4 h, plasmidhunter 37.9 h, mob_recon 19.4 h.
+  declare -A TOOL_THROTTLE=( [platon]=3 [plasme]=4 [plasmidhunter]=2 [mobsuite]=1 )
+
   # Every element of a job array counts against the QoS limit on submitted jobs
   # per user, and cpu40h rejects 116 of them with QOSMaxSubmitJobPerUserLimit.
   # TOOLS_MODE=serial runs the same per-shard scripts from one job each instead
@@ -136,15 +155,14 @@ if [[ "$WHAT" == "all" || "$WHAT" == "tools" ]]; then
             --dependency="afterok:$SHARD_ID" \
             "$HERE/15_tools_serial.sh" "$t")")
     else
-      PAR="$MAX_PARALLEL"
+      PAR="${TOOL_THROTTLE[$t]:-1}"
       TFLAGS=("${TOOL_FLAGS[@]}")
       if [[ "$t" == "plasme" ]]; then
-        PAR="${PLASME_PARALLEL:-2}"
         TFLAGS=(--cpus-per-task="$CPUS_PER_TOOL" --mem="${PLASME_MEM_PER_SHARD:-32}G"
                 --time="${TIME_PLASME:-04:00:00}")
       fi
-      TOOL_IDS+=("$(submit "${TOOL_LABEL[$t]}[$N_SHARDS]" "${CPU_FLAGS[@]}" \
-            "${TFLAGS[@]}" --array="1-${N_SHARDS}%${PAR}" \
+      TOOL_IDS+=("$(submit "${TOOL_LABEL[$t]}[$N_TASKS x $PER_TASK]" "${CPU_FLAGS[@]}" \
+            "${TFLAGS[@]}" --array="1-${N_TASKS}%${PAR}" \
             --dependency="afterok:$SHARD_ID" "$HERE/${TOOL_SCRIPT[$t]}")")
     fi
   done
@@ -201,6 +219,6 @@ echo "=== if a job fails:"
 echo "    sacct -j <id> --format=JobID,JobName%18,State,ExitCode,Elapsed"
 echo "    the arrays and the embedding job both SKIP finished work, so the fix is"
 echo "    usually to resubmit the same script rather than to start over:"
-echo "      sbatch ${CPU_FLAGS[*]} ${TOOL_FLAGS[*]} --array=1-N%${MAX_PARALLEL} server/11_platon.sh"
+echo "      sbatch ${CPU_FLAGS[*]} ${TOOL_FLAGS[*]} --array=1-500%3 server/11_platon.sh"
 echo "      sbatch ${GPU_FLAGS[*]} --time=$TIME_EMBED server/20_esm_embed.sh"
 echo "=== cancel everything:  scancel -u \"\$USER\""

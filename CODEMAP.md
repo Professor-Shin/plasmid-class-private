@@ -210,7 +210,8 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 ### `server/env.sh`
 **ทำอะไร** กำหนดค่าเฉพาะ CU-AIM ทั้งหมดให้สคริปต์อื่น `source`
 **ทำงานยังไง** `source env.local.sh` ก่อน แล้วตั้ง default แบบ `: "${VAR:=...}"`
-ค่าที่ตั้งไว้แล้วชนะ · ฝั่ง CPU `QOS_CPU=cpu40h` `CPUS_PER_TOOL=8` `MAX_PARALLEL=5` ·
+ค่าที่ตั้งไว้แล้วชนะ · ฝั่ง CPU `QOS_CPU=cpu40h` `CPUS_PER_TOOL=${SLURM_CPUS_PER_TASK:-4}`
+`MAX_PARALLEL=10` ·
 ฝั่ง GPU `QOS_GPU=gpu40g` `GRES_GPU=gpu:7g.40gb:1` `TIME_EMBED/TIME_TRAIN=08:00:00` ·
 ชุด v2 `DATASET_CONFIG=config_v2.yaml` `TARGET_ASSEMBLIES=1000` `MAX_PER_SPECIES=2`
 `CORE_GENE_MIN=2` `CHROMID_POLICY=separate` `N_SHARDS=8` `FRAG_CAP=8`
@@ -220,7 +221,12 @@ cap ถูกใช้ **ก่อน** กรอง non-ACGT replicon จึง
 **ตรง ๆ ไม่ใช่ `:=`** ตั้งทับจากข้างนอกไม่ได้ · ส่วน `DATASET_DIR` `SHARD_DIR` `TOOL_OUT`
 เปลี่ยนเป็น `:=` แล้วตั้งแต่ 2026-12-25 และ**ชี้ v3** (`dataset_v3` `shards_v3` `out_v3`)
 ของ v1 อยู่ที่ `DATASET_V1_DIR` · `TOOLS_CONFIG` / `BASELINE_CONFIG` default เป็น
-`config_v3.yaml` ของแต่ละฝั่ง ทุกสคริปต์ต้องส่งต่อด้วย `--config` · `TARGET_ASSEMBLIES` default 1000
+`config_v3.yaml` ของแต่ละฝั่ง ทุกสคริปต์ต้องส่งต่อด้วย `--config` ·
+`CPUS_PER_TOOL` **ตามการจัดสรรของ Slurm เองถ้ามี** ไม่งั้น 4 (ลดจาก 8 เมื่อ 2026-12-27
+เพราะ probe v3 วัด `cpu_seconds/wall_seconds` ได้ 1.69–4.70 ทั้งสี่ tool ไม่มีตัวไหน
+ใช้เกิน 5 CPU) · `MAX_PARALLEL=10` คือ 10 × 4 = เพดาน 40 CPU ของ cpu40h ซึ่งเป็น
+**เพดานต่อผู้ใช้** ไม่ใช่ต่อ job — ถ้ายิงหลาย array พร้อมกัน `%throttle` ของทุกตัว
+**ต้องรวมกัน** ไม่เกินค่านี้ · `TARGET_ASSEMBLIES` default 1000
 ชุดใหญ่ต้องตั้งเอง — **แต่ตั้งแต่ v3 ค่านี้กับ `MAX_PER_SPECIES` ไม่มีผลแล้วถ้า config
 มีบล็อก `selection:`** `06_select.sh` จะใช้ค่าจาก config แทน · `META_DIR` **default
 เป็นค่าว่างโดยตั้งใจ** `resolve_meta_dir` เติมให้จาก config ตั้งเองได้แต่ต้องตรงกัน · `SHARDS_PER_TASK`
@@ -241,7 +247,8 @@ default 1 = พฤติกรรมเดิม (array task ละ shard) `HMM_
 **ทำงานยังไง** `cuaim_modules [gpu]` ทำ `module purge` แล้วโหลด conda (+CUDA) ·
 `cuaim_activate <prefix>` เปิด env ด้วย path เต็ม · `run_tool` เลือก conda/singularity ·
 `timed_tool` ห่อด้วย `_timed_run.py` เก็บ wall/CPU/RSS · `shard_for_task` แปลง
-array index เป็นบรรทัดของ manifest · `resolve_meta_dir` อ่าน `paths.metadata_dir`
+เลขบรรทัดเป็นชื่อ shard ของ manifest · **`foreach_shard <manifest> <fn>`** เรียก `fn`
+ทีละ shard ตลอด**ช่วง**ที่ array task นี้รับผิดชอบ · `resolve_meta_dir` อ่าน `paths.metadata_dir`
 จาก `$DATASET_CONFIG` ด้วย pyyaml แล้วตั้ง/ตรวจ `$META_DIR` · `resolve_dataset_dir`
 ทำแบบเดียวกันกับ `paths[fragments.output_dir_key]` แล้วตั้ง/ตรวจ `$DATASET_OUT_DIR` ·
 `resolve_tools_dirs` อ่าน `shard_dir`/`out_dir`/`dataset_dir`/`results_dir` จาก
@@ -250,6 +257,12 @@ array index เป็นบรรทัดของ manifest · `resolve_meta_di
 **Slurm** ไม่ใช่ sbatch
 **ต้องระวัง** ทุก job ต้องเรียก `cuaim_modules` เอง batch job ไม่รับโมดูลจากเทอร์มินัล
 ที่ submit · `shard_for_task` ล้มถ้าไม่มี `manifest.csv` (ต้องรัน 10 ก่อน) ·
+**`foreach_shard` ต้องเป็นคำสั่งสุดท้ายของ job script ห้ามเรียกใน `if` หรือ `||`**
+เพราะ bash ปิด `errexit` ตลอดการเรียกที่อยู่ในบริบทนั้น รวมถึงฟังก์ชันซ้อนและ subshell
+ด้วย — ด้วยเหตุผลเดียวกัน shard ที่ล้มจะทำให้ทั้ง task ล้ม ไม่ใช่ข้ามไปตัวถัดไป
+(resubmit ได้ เพราะทุกสคริปต์ข้าม shard ที่มีผลแล้ว ถ้า shard ไหนพังถาวรให้ข้ามด้วย
+`SHARD_RANGE`) · ความกว้างของช่วงมาจาก `SHARDS_PER_TASK` ถ้าตั้ง ไม่งั้น
+`ceil(shards / SLURM_ARRAY_TASK_MAX)` ไม่งั้น 1 ·
 singularity รองรับแค่ platon กับ mob_recon · **`resolve_meta_dir` ต้องเรียกหลัง
 `cuaim_activate`** เพราะใช้ pyyaml ของ env ไม่ใช่ `python3` เปล่าของ login node ·
 มันตั้ง `META_DIR` จาก `paths.metadata_dir` ของ `$DATASET_CONFIG` และ **`return 1`
@@ -428,20 +441,28 @@ shard ของ v1 อยู่คนละโฟลเดอร์ (`shards/`) 
 **แก้ล่าสุด** `ab6924d` 2026-12-25 — ส่ง `--config` และตรวจ env กับ config ให้ตรงกัน
 
 ### `server/11_platon.sh` · `12_mobsuite.sh` · `16_plasme.sh` · `17_plasmidhunter.sh`
-**ทำอะไร** รันเครื่องมือสำเร็จรูปหนึ่งตัวต่อหนึ่ง shard ต่อหนึ่ง array task
-**ทำงานยังไง** โครงเดียวกันทั้งสี่: `shard_for_task` อ่านชื่อ shard จาก `manifest.csv`
-ตาม `SLURM_ARRAY_TASK_ID` → ข้ามถ้ามีผลแล้ว → เขียนลง stage dir → `mv` เข้าที่เมื่อสำเร็จ
-→ `timed_tool` เก็บ `runtime.json` · 11 ใช้ `--characterize` · 12 ค้นแฟลก DB/thread
-จาก `mob_recon --help` · 16 เขียน candidate ว่างให้เมื่อ BLASTn ไม่ตรงอะไรเลย ·
-17 หา DB จากแพ็กเกจที่ติดตั้ง
-**Slurm** cpu / cpu40h / 8 cpu / 16G / array=1-116%5 · เวลา 02:00:00 (11, 12, 17)
-และ 04:00:00 (16)
-**ต้องระวัง** ต้องรัน 10 ก่อน · **array 116 ตัวเคยถูก cpu40h ปฏิเสธ**
-(`QOSMaxSubmitJobPerUserLimit`) ให้ใช้ `15_tools_serial.sh` แทน · **อ่าน test split
-ของ v1 เท่านั้น** · 16 เช็กสำเร็จจากไฟล์ ไม่ใช่ exit code เพราะ PLASMe exit 0 ตอน error
-หลายแบบ และ 16G ใน header น้อยไปสำหรับ DB 12 GB ใช้ค่าของ `submit_all` (32G)
-**แก้ล่าสุด** 11/12 `a016c17` 2026-11-02 · 16 `5c2d8a2` 2026-11-04 — บันทึก shard
-ที่ align ไม่ได้แทนที่จะล้ม · 17 `9fb95d6` 2026-11-02
+**ทำอะไร** รันเครื่องมือสำเร็จรูปหนึ่งตัว ทีละ shard ตลอด**ช่วง**ที่ array task นี้ได้รับ
+**ทำงานยังไง** โครงเดียวกันทั้งสี่: setup ที่จ่ายครั้งเดียวต่อ task ถูกยกขึ้นเหนือลูป
+(`cuaim_modules` · `cuaim_activate` · เช็ก DB · 12 ค้นแฟลกจาก `mob_recon --help`
+· 17 ถามแพ็กเกจว่า DB อยู่ไหน) แล้วนิยาม `run_shard <line> <shard>` → ข้ามถ้ามีผลแล้ว
+→ เขียนลง stage dir → `mv` เข้าที่เมื่อสำเร็จ → `timed_tool` เก็บ `runtime.json`
+ปิดท้ายด้วย `foreach_shard "$MANIFEST" run_shard` · 11 ใช้ `--characterize` ·
+16 เขียน candidate ว่างให้เมื่อ BLASTn ไม่ตรงอะไรเลย
+**Slurm** cpu / cpu40h / **4 cpu** / 16G / **array=1-500** throttle ต่างกันรายตัว
+(11 `%3` · 16 `%4` · 17 `%2` · 12 `%1` รวม 10 = เพดาน 40 CPU) · เวลา 02:00:00
+(11, 12, 17) และ 04:00:00 (16)
+**ต้องระวัง** ต้องรัน 10 ก่อน · **หนึ่ง task = หลาย shard** เพราะ `MaxArraySize=1001`
+จำกัด**ค่า index** ไม่ใช่จำนวน task และ v3 test มี 5,470 shard — `sbatch --array=2898`
+ถูกปฏิเสธตรง ๆ · **ห้ามแก้เป็นเอา assembly มาต่อกันเป็นไฟล์เดียวเพื่อลดจำนวน shard**
+job 443009 วัดแล้วว่า mob_recon/PLASMe/PlasmidHunter ให้ผลเท่าเดิมเป๊ะ แต่ **Platon
+ไม่เท่า** (`Coverage` 80/80 · `# ORFs` 35/80 · `RDS` 7/80 เพราะ Prodigal เทรนจาก
+ทั้งไฟล์) · shard ที่ล้มทำให้ทั้ง task ล้ม resubmit ได้เพราะข้ามของเดิม ·
+`SHARD_RANGE="a-b"` ใช้รัน shard ใดก็ได้ด้วยมือแม้เลยเพดาน index · **array 116 ตัว
+เคยถูก cpu40h ปฏิเสธ** (`QOSMaxSubmitJobPerUserLimit`) ให้ใช้ `15_tools_serial.sh` แทน ·
+16 เช็กสำเร็จจากไฟล์ ไม่ใช่ exit code เพราะ PLASMe exit 0 ตอน error หลายแบบ
+และ 16G ใน header น้อยไปสำหรับ DB 12 GB ใช้ค่าของ `submit_all` (32G)
+**แก้ล่าสุด** ทั้งสี่ `<pending>` 2026-12-27 — เปลี่ยนเป็นหนึ่ง task หลาย shard
+ยก setup ขึ้นเหนือลูป และลด CPU ต่อ task จาก 8 เป็น 4
 
 ### `server/13_smoke_tools.sh`
 **ทำอะไร** ด่านตรวจก่อนรันเครื่องมือเต็ม: รันทั้งสี่ตัวบน 20 fragment แล้วยืนยันว่ากฎ
@@ -575,8 +596,12 @@ v1 เสมอโดยไม่มีอะไรบอก — ตอนนี
 **Slurm** ไม่ใช่ sbatch
 **ต้องระวัง** **รันทั้งสาย v1 ไม่มีโหมด v2 ใช้กับ v2/v3 ไม่ได้** · เปิด `esm` ต้อง
 export `ESM_CONFIG` ในเชลล์ก่อน · ถ้ายังไม่มี `manifest.csv` ขนาด array ใช้ 116 ·
-ไม่ครอบคลุม 00–09, 23
-**แก้ล่าสุด** `9fb95d6` 2026-11-02
+ขนาด array ถูกจำกัดที่ `ARRAY_MAX` (default 500) เพราะ `MaxArraySize=1001` แล้วแต่ละ
+task เดินหลาย shard — `PER_TASK` ที่พิมพ์ออกมาเป็นค่าที่ `foreach_shard` จะคำนวณได้เอง
+จาก `SLURM_ARRAY_TASK_MAX` · `%throttle` มาจาก `TOOL_THROTTLE` (platon 3 · plasme 4 ·
+plasmidhunter 2 · mobsuite 1) **ซึ่งรวมกันต้องไม่เกิน `MAX_PARALLEL`** เพราะ 40 CPU
+เป็นเพดานต่อผู้ใช้ · ไม่ครอบคลุม 00–09, 19, 23
+**แก้ล่าสุด** `<pending>` 2026-12-27 — จำกัดขนาด array และแบ่ง throttle รายเครื่องมือ
 
 ### `server/probe_server.sh` · `server/_fetch_gtdb_markers.sh` · `server/_smoke_core_gene.sh`
 **ทำอะไร** `probe_server.sh` สำรวจคลัสเตอร์แบบอ่านอย่างเดียว (QoS, partition, glibc,

@@ -4,16 +4,17 @@
 #SBATCH --error=server/logs/plasme-%A_%a.err
 #SBATCH --partition=cpu
 #SBATCH --qos=cpu40h
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --time=04:00:00
-#SBATCH --array=1-116%5
+#SBATCH --array=1-500%4
 #
-# One array task per assembly shard, the same structure and the same 5 x 8 = 40
-# CPU reasoning as 11_platon.sh. PLASMe does not need the assembly grouping the
-# way Platon and mob_recon do - it classifies each contig on its own - but using
-# the same shards keeps the input to all four published tools byte-identical,
-# which is the only way the per-tool cost numbers mean anything.
+# One array task per SLICE of the shard manifest, the same structure as
+# 11_platon.sh: MaxArraySize caps the array index at 1001 and v3's test split
+# has 5,470 shards, so a task walks a slice and calls the tool once per shard
+# (foreach_shard in lib.sh carries the full reasoning). At 4 CPUs a task, the
+# four tool arrays split the 40-CPU cpu40h ceiling as platon 3, plasme 4,
+# plasmidhunter 2, mob_recon 1.
 #
 # PLASMe runs on CPU here. Its second stage is a Transformer and would be faster
 # on a GPU, but its first stage is BLASTn against a 12 GB plasmid database and
@@ -40,124 +41,132 @@ source server/env.sh
 source server/lib.sh
 
 MANIFEST="$SHARD_DIR/manifest.csv"
-TASK="${SLURM_ARRAY_TASK_ID:-1}"
-SHARD="$(shard_for_task "$MANIFEST" "$TASK")"
-if [[ -z "$SHARD" ]]; then
-  echo "FATAL: no shard on manifest line $((TASK + 1)) of $MANIFEST" >&2
-  exit 1
-fi
 
-OUT="$TOOL_OUT/plasme/$SHARD"
-FASTA="$SHARD_DIR/$SHARD.fasta"
-
-banner "plasme | shard $SHARD (task $TASK)"
-
-if [[ -f "$OUT/.done" ]]; then
-  echo "SKIP: $OUT/.done exists ($(wc -l < "$OUT/PLASMe_candidate.csv" 2>/dev/null || echo 0) candidate rows)"
-  exit 0
-fi
-if [[ ! -s "$FASTA" ]]; then
-  echo "FATAL: missing or empty shard FASTA $FASTA - run 10_shard.sh" >&2
-  exit 1
-fi
-
+# Hoisted above the loop. PLASMe is the extreme case for this: the v3 probe
+# measured 238 CPU-seconds of fixed cost per invocation against 133 per Mbp, so
+# on a median 0.20 Mbp shard nine tenths of the run is startup, and anything
+# that can be paid once per task instead of once per shard should be.
 cuaim_modules
 cuaim_activate "$ENV_PLASME"
 require_dirs "$PLASME_DB"
 if [[ ! -f "$PLASME_DB/plsdb_Mar30.dmnd" ]]; then
   echo "FATAL: $PLASME_DB holds no plsdb_Mar30.dmnd, so the database was never" >&2
   echo "       built. Re-run 00_setup_envs.sh; do NOT let a compute node build it" >&2
-  echo "       (116 tasks would each try to build the same 12 GB index)." >&2
+  echo "       (every task would otherwise try to build the same 12 GB index)." >&2
   exit 1
 fi
+mkdir -p "$TOOL_OUT/plasme"
 
-N_CONTIGS="$(shard_field "$MANIFEST" "$SHARD" n_fragments)"
-N_BP="$(shard_field "$MANIFEST" "$SHARD" bp)"
-echo "  input    $FASTA ($N_CONTIGS contigs, $N_BP bp, $(du -h "$FASTA" | cut -f1))"
-echo "  database $PLASME_DB"
-echo "  threads  $CPUS_PER_TOOL"
-echo "  device   CPU (torch sees no GPU on the $PART_CPU partition, by design)"
+run_shard() {
+  local LINE="$1" SHARD="$2"
+  local OUT="$TOOL_OUT/plasme/$SHARD"
+  local FASTA="$SHARD_DIR/$SHARD.fasta"
 
-# Staged, then moved on success. PLASMe refuses to start when its output file
-# already exists ("Please rename the output file"), so the stage must be gone
-# before it runs, not merely empty.
-STAGE="$TOOL_OUT/plasme/.stage-$SHARD-${SLURM_JOB_ID:-$$}"
-rm -rf "$STAGE"
-mkdir -p "$STAGE/temp"
+  banner "plasme | shard $SHARD (manifest line $LINE)"
 
-# PLASMe writes its own temp files relative to --temp and nothing relative to the
-# working directory, but it does resolve its DEFAULT database against the cwd, so
-# the run happens inside the stage to keep any stray file out of the repo.
-RC=0
-( cd "$STAGE" && timed_tool "$STAGE/runtime.json" plasme "$SHARD" "$N_CONTIGS" "$N_BP" -- \
-    "$FASTA" "$STAGE/plasmid.fna" \
-    --database "$PLASME_DB" \
-    --thread "$CPUS_PER_TOOL" \
-    --temp "$STAGE/temp" ) || RC=$?
+  if [[ -f "$OUT/.done" ]]; then
+    echo "SKIP: $OUT/.done exists ($(wc -l < "$OUT/PLASMe_candidate.csv" 2>/dev/null || echo 0) candidate rows)"
+    return 0
+  fi
+  if [[ ! -s "$FASTA" ]]; then
+    echo "FATAL: missing or empty shard FASTA $FASTA - run 10_shard.sh" >&2
+    return 1
+  fi
 
-CAND="$STAGE/temp/PLASMe_candidate.csv"
+  local N_CONTIGS N_BP STAGE CAND RC ROWS CALLED
+  N_CONTIGS="$(shard_field "$MANIFEST" "$SHARD" n_fragments)"
+  N_BP="$(shard_field "$MANIFEST" "$SHARD" bp)"
+  echo "  input    $FASTA ($N_CONTIGS contigs, $N_BP bp, $(du -h "$FASTA" | cut -f1))"
+  echo "  database $PLASME_DB"
+  echo "  threads  $CPUS_PER_TOOL"
+  echo "  device   CPU (torch sees no GPU on the $PART_CPU partition, by design)"
 
-# A shard where BLASTn aligns nothing is a correct answer, not a failed run,
-# and PLASMe cannot express it: with no alignments it writes an empty align.fna
-# and then asks split_fasta to divide its length by the thread count, which
-# gives range(0, 0, 0) and a ValueError. Upstream bug (bio_script.py:68),
-# deterministic, so a resubmit reproduces it exactly.
-#
-# The answer it was trying to give - "none of these contigs resembles a known
-# plasmid" - is a shard where every fragment is unclassified, which is already
-# one of the three policies the scorer reports. So the shard is recorded with
-# an empty candidate table rather than thrown away; dropping it would quietly
-# bias the denominator towards shards that happen to look like PLSDB.
-#
-# Recognised narrowly: PLASMe must have got far enough to produce both
-# intermediates, and both must be empty. Anything else is still a failure.
-if [[ $RC -ne 0 && -f "$STAGE/temp/blastn.csv" && ! -s "$STAGE/temp/blastn.csv" \
-      && -f "$STAGE/temp/align.fna" && ! -s "$STAGE/temp/align.fna" ]]; then
-  echo "  NOTE: BLASTn aligned 0 of $N_CONTIGS contigs to PLSDB. That crashes"
-  echo "        PLASMe in split_fasta (upstream bug), but the result is well"
-  echo "        defined: nothing reported, every fragment unclassified."
-  printf 'order,query,identity,coverage,PLASMe,overlap\n' > "$CAND"
+  # Staged, then moved on success. PLASMe refuses to start when its output file
+  # already exists ("Please rename the output file"), so the stage must be gone
+  # before it runs, not merely empty. The stage name carries the manifest line as
+  # well as the job id, because one job now runs several shards in turn.
+  STAGE="$TOOL_OUT/plasme/.stage-$SHARD-${SLURM_JOB_ID:-$$}-$LINE"
+  rm -rf "$STAGE"
+  mkdir -p "$STAGE/temp"
+
+  # PLASMe writes its own temp files relative to --temp and nothing relative to the
+  # working directory, but it does resolve its DEFAULT database against the cwd, so
+  # the run happens inside the stage to keep any stray file out of the repo.
   RC=0
-fi
+  ( cd "$STAGE" && timed_tool "$STAGE/runtime.json" plasme "$SHARD" "$N_CONTIGS" "$N_BP" -- \
+      "$FASTA" "$STAGE/plasmid.fna" \
+      --database "$PLASME_DB" \
+      --thread "$CPUS_PER_TOOL" \
+      --temp "$STAGE/temp" ) || RC=$?
 
-if [[ $RC -ne 0 ]]; then
-  echo "FATAL: PLASMe exited $RC on shard $SHARD" >&2
-  ls -la "$STAGE" "$STAGE/temp" >&2 || true
-  exit 1
-fi
-if [[ ! -s "$CAND" ]]; then
-  # PLASMe exits 0 when its database is missing or its output path is taken, so
-  # the absence of this file - not the exit code - is what catches a non-run.
-  echo "FATAL: PLASMe produced no $CAND (it exits 0 on several error paths, so" >&2
-  echo "       check the output above for 'Database directory does not exist' or" >&2
-  echo "       'The output file already exists')" >&2
-  ls -la "$STAGE" "$STAGE/temp" >&2 || true
-  exit 1
-fi
+  CAND="$STAGE/temp/PLASMe_candidate.csv"
 
-mkdir -p "$OUT"
-cp -f "$CAND" "$OUT/PLASMe_candidate.csv"
-[[ -f "$STAGE/plasmid.fna" ]]         && cp -f "$STAGE/plasmid.fna" "$OUT/"
-[[ -f "$STAGE/plasmid.fna_report.csv" ]] && cp -f "$STAGE/plasmid.fna_report.csv" "$OUT/"
-[[ -f "$STAGE/runtime.json" ]]        && cp -f "$STAGE/runtime.json" "$OUT/"
+  # A shard where BLASTn aligns nothing is a correct answer, not a failed run,
+  # and PLASMe cannot express it: with no alignments it writes an empty align.fna
+  # and then asks split_fasta to divide its length by the thread count, which
+  # gives range(0, 0, 0) and a ValueError. Upstream bug (bio_script.py:68),
+  # deterministic, so a resubmit reproduces it exactly.
+  #
+  # The answer it was trying to give - "none of these contigs resembles a known
+  # plasmid" - is a shard where every fragment is unclassified, which is already
+  # one of the three policies the scorer reports. So the shard is recorded with
+  # an empty candidate table rather than thrown away; dropping it would quietly
+  # bias the denominator towards shards that happen to look like PLSDB.
+  #
+  # This matters far more on v3 than it did on v1: the median shard is 0.20 Mbp
+  # against v1's 3.12, so many more shards can miss PLSDB entirely.
+  #
+  # Recognised narrowly: PLASMe must have got far enough to produce both
+  # intermediates, and both must be empty. Anything else is still a failure.
+  if [[ $RC -ne 0 && -f "$STAGE/temp/blastn.csv" && ! -s "$STAGE/temp/blastn.csv" \
+        && -f "$STAGE/temp/align.fna" && ! -s "$STAGE/temp/align.fna" ]]; then
+    echo "  NOTE: BLASTn aligned 0 of $N_CONTIGS contigs to PLSDB. That crashes"
+    echo "        PLASMe in split_fasta (upstream bug), but the result is well"
+    echo "        defined: nothing reported, every fragment unclassified."
+    printf 'order,query,identity,coverage,PLASMe,overlap\n' > "$CAND"
+    RC=0
+  fi
 
-# The BLASTn table against a 12 GB plasmid database is the one intermediate worth
-# keeping for an audit and the one large enough to matter; everything else is
-# re-derivable from it in seconds. 116 shards x an uncompressed copy would be the
-# largest thing this pipeline writes.
-if [[ -s "$STAGE/temp/blastn.csv" ]]; then
-  gzip -c "$STAGE/temp/blastn.csv" > "$OUT/blastn.csv.gz"
-fi
-if [[ -n "${PLASME_KEEP_TEMP:-}" ]]; then
-  cp -r "$STAGE/temp" "$OUT/temp"
-  echo "  PLASME_KEEP_TEMP set: kept the whole temp directory"
-fi
-rm -rf "$STAGE"
+  if [[ $RC -ne 0 ]]; then
+    echo "FATAL: PLASMe exited $RC on shard $SHARD" >&2
+    ls -la "$STAGE" "$STAGE/temp" >&2 || true
+    return 1
+  fi
+  if [[ ! -s "$CAND" ]]; then
+    # PLASMe exits 0 when its database is missing or its output path is taken, so
+    # the absence of this file - not the exit code - is what catches a non-run.
+    echo "FATAL: PLASMe produced no $CAND (it exits 0 on several error paths, so" >&2
+    echo "       check the output above for 'Database directory does not exist' or" >&2
+    echo "       'The output file already exists')" >&2
+    ls -la "$STAGE" "$STAGE/temp" >&2 || true
+    return 1
+  fi
 
-ROWS=$(( $(wc -l < "$OUT/PLASMe_candidate.csv") - 1 ))
-CALLED=$(( $(wc -l < "$OUT/plasmid.fna_report.csv" 2>/dev/null || echo 1) - 1 ))
-echo "  aligned contigs: $ROWS / $N_CONTIGS"
-echo "  called plasmid at the CLI defaults (i>=0.9, c>=0.9, p>0.5): $CALLED"
-echo "  (the other two preset modes are re-derived offline from the same table)"
-touch "$OUT/.done"
-banner "plasme done | shard $SHARD"
+  mkdir -p "$OUT"
+  cp -f "$CAND" "$OUT/PLASMe_candidate.csv"
+  [[ -f "$STAGE/plasmid.fna" ]]         && cp -f "$STAGE/plasmid.fna" "$OUT/"
+  [[ -f "$STAGE/plasmid.fna_report.csv" ]] && cp -f "$STAGE/plasmid.fna_report.csv" "$OUT/"
+  [[ -f "$STAGE/runtime.json" ]]        && cp -f "$STAGE/runtime.json" "$OUT/"
+
+  # The BLASTn table against a 12 GB plasmid database is the one intermediate worth
+  # keeping for an audit and the one large enough to matter; everything else is
+  # re-derivable from it in seconds.
+  if [[ -s "$STAGE/temp/blastn.csv" ]]; then
+    gzip -c "$STAGE/temp/blastn.csv" > "$OUT/blastn.csv.gz"
+  fi
+  if [[ -n "${PLASME_KEEP_TEMP:-}" ]]; then
+    cp -r "$STAGE/temp" "$OUT/temp"
+    echo "  PLASME_KEEP_TEMP set: kept the whole temp directory"
+  fi
+  rm -rf "$STAGE"
+
+  ROWS=$(( $(wc -l < "$OUT/PLASMe_candidate.csv") - 1 ))
+  CALLED=$(( $(wc -l < "$OUT/plasmid.fna_report.csv" 2>/dev/null || echo 1) - 1 ))
+  echo "  aligned contigs: $ROWS / $N_CONTIGS"
+  echo "  called plasmid at the CLI defaults (i>=0.9, c>=0.9, p>0.5): $CALLED"
+  echo "  (the other two preset modes are re-derived offline from the same table)"
+  touch "$OUT/.done"
+  banner "plasme done | shard $SHARD"
+}
+
+foreach_shard "$MANIFEST" run_shard
