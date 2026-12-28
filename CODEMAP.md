@@ -447,7 +447,14 @@ shard ของ v1 อยู่คนละโฟลเดอร์ (`shards/`) 
 · 17 ถามแพ็กเกจว่า DB อยู่ไหน) แล้วนิยาม `run_shard <line> <shard>` → ข้ามถ้ามีผลแล้ว
 → เขียนลง stage dir → `mv` เข้าที่เมื่อสำเร็จ → `timed_tool` เก็บ `runtime.json`
 ปิดท้ายด้วย `foreach_shard "$MANIFEST" run_shard` · 11 ใช้ `--characterize` ·
-16 เขียน candidate ว่างให้เมื่อ BLASTn ไม่ตรงอะไรเลย
+**16 เขียน candidate ว่างให้สองกรณีที่ PLASMe crash แล้วคำตอบยังนิยามได้** คือ
+BLASTn ไม่ตรงอะไรเลย (`blastn.csv` + `align.fna` ว่างทั้งคู่ → ตายใน `split_fasta`)
+และ Prodigal ไม่คืนโปรตีนบน contig ที่ติด (`align.fna` มีของ แต่ `align.fna.aa` ว่าง
+→ DIAMOND ปฏิเสธ query ว่าง → ตายใน `trans_data.contig2sentance`) กรณีหลังเจอที่
+shard `GCF_037897505.1` job 443356 — contig 1,969 bp ที่ gff ของ Prodigal ไม่มีแถว CDS
+เลย คือชิ้นส่วนไม่มี ORF แบบเดียวกับที่จำกัด representation ฝั่งเรา · **ไม่สร้างแถว
+ผลลัพธ์เลียนแบบ PLASMe เอง** เพราะต้องถอด identity/coverage/order/overlap ของเขา
+ซึ่งถ้าพลาดคือเทียบกับ baseline ที่เราเขียนเอง
 **Slurm** cpu / cpu40h / **4 cpu** / 16G / **array=1-500** throttle ต่างกันรายตัว
 (11 `%3` · 16 `%4` · 17 `%2` · 12 `%1` รวม 10 = เพดาน 40 CPU) · เวลา 02:00:00
 (11, 12, 17) และ 04:00:00 (16)
@@ -473,9 +480,13 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 **Slurm** cpu / cpu40h / 8 cpu / 16G / 03:00:00
 **ต้องระวัง** ต้องรัน 10 ก่อน · ต้องผ่านก่อน 14 (`submit_all` ผูก `afterok`) ·
 `rm -rf` โฟลเดอร์ smoke เดิมทุกครั้ง · `make_smoke_fasta.py` รับ `--config "$TOOLS_CONFIG"`
-แล้วตั้งแต่ 2026-12-25 ส่วนอีก 5 ขั้นอ่าน shard จาก `$SHARD_DIR` ของ env
-**แก้ล่าสุด** `ab6924d` 2026-12-25 — ส่ง `--config` ให้ `make_smoke_fasta.py` ·
-ก่อนหน้า `89cdc2d` 2026-11-04 — ตรวจกฎของ Platon บน shard ที่ทั้งสองโหมดรันได้จริง
+แล้วตั้งแต่ 2026-12-25 ส่วนอีก 5 ขั้นอ่าน shard จาก `$SHARD_DIR` ของ env ·
+**ห้ามใช้ `head` ในท่อที่เลือก shard** (บรรทัด 134/143) `head` ปิดท่อทันทีที่ได้ครบ
+ทำให้ `sort` โดน SIGPIPE และ `set -o pipefail` ฆ่าทั้งสคริปต์ — ไม่เกิดกับ manifest
+116 บรรทัดของ v1 แต่ฆ่า job 443359 ด้วย exit 141 บน 5,470 บรรทัดของ v3 ใช้
+`sed -n '1,2p'` ซึ่งอ่าน stream จนจบ
+**แก้ล่าสุด** `b0f3cd1` 2026-12-29 — เปลี่ยน `head -2` เป็น `sed -n '1,2p'` สองที่ ·
+ก่อนหน้า `ab6924d` 2026-12-25 — ส่ง `--config` ให้ `make_smoke_fasta.py`
 
 ### `server/14_collect_score.sh`
 **ทำอะไร** รวมผลสี่เครื่องมือเป็นตารางระดับ fragment แล้วให้คะแนนด้วย metric

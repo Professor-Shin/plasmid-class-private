@@ -127,6 +127,31 @@ run_shard() {
     RC=0
   fi
 
+  # Second way to reach the same answer, one stage later. BLASTn hits something,
+  # so align.fna is written and Prodigal runs - but Prodigal finds no gene at all
+  # on the contigs it was given, leaving align.fna.aa empty. DIAMOND then refuses
+  # the empty query ("First line seems to be blank"), no .diamond file appears,
+  # and PLASMe dies in trans_data.contig2sentance with FileNotFoundError.
+  #
+  # Seen on shard GCF_037897505.1 (job 443356): one 1,969 bp contig aligned, and
+  # its Prodigal gff carries a header and not one CDS row - the same ORF-free
+  # short fragment that limits our own protein representation.
+  #
+  # We record an empty candidate table rather than reconstructing the row
+  # ourselves: PLASMe would have written that contig with PLASMe=-1, a
+  # BLASTn-only verdict, but deriving identity, coverage, order and the overlap
+  # regions the way it does means reimplementing its rule, and a baseline we
+  # partly wrote is not the baseline we claim to compare against. The cost is
+  # one contig's BLASTn verdict; the alternative risks a whole column.
+  if [[ $RC -ne 0 && -s "$STAGE/temp/align.fna" \
+        && -f "$STAGE/temp/align.fna.aa" && ! -s "$STAGE/temp/align.fna.aa" ]]; then
+    echo "  NOTE: Prodigal predicted no protein on the contigs BLASTn aligned, so"
+    echo "        PLASMe has nothing to feed its Transformer and crashes in"
+    echo "        contig2sentance (upstream bug). Recorded as nothing reported."
+    printf 'order,query,identity,coverage,PLASMe,overlap\n' > "$CAND"
+    RC=0
+  fi
+
   if [[ $RC -ne 0 ]]; then
     echo "FATAL: PLASMe exited $RC on shard $SHARD" >&2
     ls -la "$STAGE" "$STAGE/temp" >&2 || true

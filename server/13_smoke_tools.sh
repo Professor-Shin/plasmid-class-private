@@ -127,11 +127,15 @@ banner "6/6  does the offline accuracy rule match a real --mode accuracy run?"
 # split has 16 shards under 50 kb and 9 under 20 kb, and the three smallest
 # holding a plasmid are 1.7 kb, 2.6 kb and 3.4 kb, so "smallest with a plasmid"
 # picked a shard that could not work.
+# sed -n '1,2p' rather than head -2: head closes the pipe once it has its two
+# lines, which SIGPIPEs sort, and `set -o pipefail` then kills the whole script.
+# Harmless on v1's 116-line manifest because everything finished before head
+# exited; fatal on v3's 5,470 lines. Job 443359 died here with exit 141.
 PLATON_SAME_MODE_BP="${PLATON_SAME_MODE_BP:-50000}"
 SHARDS="$(awk -F',' -v min="$PLATON_SAME_MODE_BP" '
   NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
   $col["n_plasmid"] > 0 && $col["bp"] >= min { print $col["bp"] "," $col["shard"] }
-' "$SHARD_DIR/manifest.csv" | sort -t',' -k1,1n | head -2 | cut -d',' -f2)"
+' "$SHARD_DIR/manifest.csv" | sort -t',' -k1,1n | sed -n '1,2p' | cut -d',' -f2)"
 if [[ -z "$SHARDS" ]]; then
   echo "WARNING: no shard holds a plasmid fragment and at least $PLATON_SAME_MODE_BP bp."
   echo "         Falling back to the two largest shards; if they are under"
@@ -140,7 +144,7 @@ if [[ -z "$SHARDS" ]]; then
   SHARDS="$(awk -F',' '
     NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
     { print $col["bp"] "," $col["shard"] }
-  ' "$SHARD_DIR/manifest.csv" | sort -t',' -k1,1nr | head -2 | cut -d',' -f2)"
+  ' "$SHARD_DIR/manifest.csv" | sort -t',' -k1,1nr | sed -n '1,2p' | cut -d',' -f2)"
 fi
 echo "  verifying on shards: $(echo $SHARDS | tr '\n' ' ')"
 
