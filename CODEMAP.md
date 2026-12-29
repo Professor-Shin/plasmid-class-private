@@ -440,6 +440,23 @@ shard_by_assembly.py --config "$TOOLS_CONFIG"` เขียน `shards_v3/*.fast
 shard ของ v1 อยู่คนละโฟลเดอร์ (`shards/`) จึงไม่ถูกทับอีกแล้ว
 **แก้ล่าสุด** `ab6924d` 2026-12-25 — ส่ง `--config` และตรวจ env กับ config ให้ตรงกัน
 
+### `server/19_ph_features.sh` · `tools-baseline/ph_features.py`
+**ทำอะไร** รันขั้นสร้างฟีเจอร์ของ PlasmidHunter (Prodigal → DIAMOND) แล้ว**เก็บ
+โปรไฟล์ยีนไว้** แทนที่จะทิ้ง เพื่อเอาไปเทรน GaussianNB ใหม่บน split ของเรา
+**ทำงานยังไง** `ph_features.py` **import `filter_fasta` กับ `gene_content_profile`
+จากแพ็กเกจ PlasmidHunter ที่ติดตั้งไว้** ไม่ได้เขียนใหม่ ฟีเจอร์จึงเหมือนรุ่นที่
+เผยแพร่โดยโครงสร้าง · เขียน `hits.tsv.gz` หนึ่งบรรทัดต่อ fragment
+(`<fragment_id>\t<gene_id>,<gene_id>,...` ยุบจำนวนครั้งเหลือ present/absent
+เพราะ `list_to_df` ทำ `df[df>0] = 1`) และ `dropped.txt` รายชื่อ fragment ที่สั้น
+กว่า 1 kb ซึ่งตัวเครื่องมือเองตัดทิ้ง · `19_ph_features.sh` เป็น array job
+โครงเดียวกับ `17_plasmidhunter.sh` → stage dir → `mv` → `.done`
+**ต้องระวัง** `hits.tsv.gz` **ว่างคือผลลัพธ์** (ไม่มีอะไรใน shard ตรงฐาน) สคริปต์
+จึงเช็ก `-f` ไม่ใช่ `-s` · fragment ที่ไม่มี hit **ไม่มีบรรทัด** ต้องให้ collector
+เติมเป็นเวกเตอร์ศูนย์ · `--array=1-500%10` × 4 CPU = เพดาน 40 CPU ของ `cpu40h`
+พอดี ตั้งใจให้กินคิวทั้งหมด อย่ารันคู่กับ array อื่น · แยก `dropped.txt` ออกจาก
+"ไม่มี hit" ได้ ซึ่งตัวเครื่องมือเองแยกไม่ได้ (รายงานเป็น unclassified เหมือนกัน)
+**แก้ล่าสุด** (ยังไม่ commit) 2026-12-30 — สร้างใหม่สำหรับ task 4
+
 ### `server/11_platon.sh` · `12_mobsuite.sh` · `16_plasme.sh` · `17_plasmidhunter.sh`
 **ทำอะไร** รันเครื่องมือสำเร็จรูปหนึ่งตัว ทีละ shard ตลอด**ช่วง**ที่ array task นี้ได้รับ
 **ทำงานยังไง** โครงเดียวกันทั้งสี่: setup ที่จ่ายครั้งเดียวต่อ task ถูกยกขึ้นเหนือลูป
