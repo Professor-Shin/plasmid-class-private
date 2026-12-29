@@ -445,17 +445,27 @@ shard ของ v1 อยู่คนละโฟลเดอร์ (`shards/`) 
 โปรไฟล์ยีนไว้** แทนที่จะทิ้ง เพื่อเอาไปเทรน GaussianNB ใหม่บน split ของเรา
 **ทำงานยังไง** `ph_features.py` **import `filter_fasta` กับ `gene_content_profile`
 จากแพ็กเกจ PlasmidHunter ที่ติดตั้งไว้** ไม่ได้เขียนใหม่ ฟีเจอร์จึงเหมือนรุ่นที่
-เผยแพร่โดยโครงสร้าง · เขียน `hits.tsv.gz` หนึ่งบรรทัดต่อ fragment
-(`<fragment_id>\t<gene_id>,<gene_id>,...` ยุบจำนวนครั้งเหลือ present/absent
-เพราะ `list_to_df` ทำ `df[df>0] = 1`) และ `dropped.txt` รายชื่อ fragment ที่สั้น
-กว่า 1 kb ซึ่งตัวเครื่องมือเองตัดทิ้ง · `19_ph_features.sh` เป็น array job
-โครงเดียวกับ `17_plasmidhunter.sh` → stage dir → `mv` → `.done`
-**ต้องระวัง** `hits.tsv.gz` **ว่างคือผลลัพธ์** (ไม่มีอะไรใน shard ตรงฐาน) สคริปต์
-จึงเช็ก `-f` ไม่ใช่ `-s` · fragment ที่ไม่มี hit **ไม่มีบรรทัด** ต้องให้ collector
-เติมเป็นเวกเตอร์ศูนย์ · `--array=1-500%10` × 4 CPU = เพดาน 40 CPU ของ `cpu40h`
-พอดี ตั้งใจให้กินคิวทั้งหมด อย่ารันคู่กับ array อื่น · แยก `dropped.txt` ออกจาก
-"ไม่มี hit" ได้ ซึ่งตัวเครื่องมือเองแยกไม่ได้ (รายงานเป็น unclassified เหมือนกัน)
-**แก้ล่าสุด** (ยังไม่ commit) 2026-12-30 — สร้างใหม่สำหรับ task 4
+เผยแพร่โดยโครงสร้าง · **หนึ่ง call ต่อหนึ่ง array task ไม่ใช่ต่อ shard** —
+`19_ph_features.sh` ให้ `foreach_shard` ตัดสินว่า task นี้ได้ shard ไหน แต่ body
+แค่ `echo` path ลง `shards.txt` แล้วเรียก python ครั้งเดียวตอนจบ · เขียนลง
+`$TOOL_OUT/ph_features/task_NNNNN/` สามไฟล์ `hits.tsv.gz` (`<fragment_id>\t<gene>,...`
+เฉพาะ contig ที่มี hit) `dropped.txt` (สั้นกว่า 1 kb) `processed.txt`
+(**ทุก fragment ที่อ่าน** มี hit หรือไม่ก็ตาม)
+**ต้องระวัง** `processed.txt` คือสิ่งเดียวที่ทำให้ตรวจความครบได้ — fragment ที่ไม่มี
+hit ไม่มีบรรทัดใน `hits.tsv.gz` ถ้าไม่มีไฟล์นี้จะแยก "อ่านแล้วไม่ติด" กับ
+"ไม่เคยอ่าน" ไม่ออก · `hits.tsv.gz` **ว่างคือผลลัพธ์** เช็ก `-f` ไม่ใช่ `-s`
+ส่วน `processed.txt` ต้องไม่ว่าง · resume ที่ระดับ **task** ไม่ใช่ shard
+task ที่ตายต้องทำใหม่ทั้งก้อน ซึ่งเป็นราคาของการ amortise ค่าเปิดฐาน ·
+`--array=1-500%10` × 4 CPU = เพดาน 40 CPU ของ `cpu40h` พอดี อย่ารันคู่กับ array อื่น ·
+ถ้าเปลี่ยนจำนวน array element ต้องลบ `task_*` เดิมทิ้งก่อน ไม่งั้นการแบ่ง slice
+เปลี่ยนแล้ว fragment จะซ้ำข้าม task — `fit_plasmidhunter.py` จับได้และหยุด
+**ทำไมถึง batch** [วัด บน 20 train shard · 235 contig] หนึ่ง shard ต่อหนึ่ง call
+= 54.8 CPU-s · ยี่สิบ shard รวมกัน = 120.0 CPU-s **ต่างกัน 9.1 เท่า** ฟิตสองจุดได้
+ค่าคงที่ต่อ call 51.4 CPU-s (ส่วนใหญ่คือโหลดฐาน DIAMOND 1.57 GB) บวก 0.29 CPU-s
+ต่อ contig → train 23,305 shard = **355 CPU-ชม. ทีละ shard เทียบกับ ~38 CPU-ชม.
+แบบ batch** [ถอด]
+**แก้ล่าสุด** (ยังไม่ commit) 2026-12-30 — สร้างใหม่ แล้วรื้อเป็น batch ทันที
+หลังวัดค่าคงที่ต่อ call
 
 ### `server/11_platon.sh` · `12_mobsuite.sh` · `16_plasme.sh` · `17_plasmidhunter.sh`
 **ทำอะไร** รันเครื่องมือสำเร็จรูปหนึ่งตัว ทีละ shard ตลอด**ช่วง**ที่ array task นี้ได้รับ
@@ -1078,7 +1088,9 @@ PlasmidHunter เพื่อเทรน GaussianNB ใหม่ — เป็�
 ### `tools-baseline/fit_plasmidhunter.py`
 **ทำอะไร** เทรน Gaussian naive Bayes ของ PlasmidHunter ใหม่บน train split ของเรา
 แล้วให้คะแนน validation/test
-**ทำงานยังไง** `fit()` อ่าน `hits.tsv.gz` ทุก shard ของ train นับว่ายีนไหนปรากฏใน
+**ทำงานยังไง** `read_batches()` อ่าน `task_*/` ทุกก้อนที่มี `.done` แล้ว**ตรวจว่า
+`processed.txt` ของทุกก้อนรวมกันครอบคลุม index พอดี ไม่ขาดไม่ซ้ำ** · `fit()`
+นับว่ายีนไหนปรากฏใน
 fragment ของคลาสไหนกี่ครั้ง → `theta = count / n_class` · `var = theta(1-theta) +
 epsilon` · `score()` ไม่สร้างเมทริกซ์ แต่ใช้รูปปิด
 `log P(x|c) = S_c + Σ_{j∈hits} -(1-2θ_cj)/(2v_cj)` โดย `S_c` คือ log-likelihood

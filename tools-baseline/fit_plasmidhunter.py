@@ -59,47 +59,62 @@ from toolbase import cfg  # noqa: E402
 VAR_SMOOTHING = 1e-9  # sklearn GaussianNB default
 
 
-def iter_hits(out_dir: Path, manifest: pd.DataFrame, allow_missing: bool):
-    """Yield (fragment_id, [gene, ...]) for every shard that carries a .done."""
-    missing = []
-    for shard in manifest["shard"]:
-        d = out_dir / "ph_features" / str(shard)
+def read_batches(out_dir: Path, expected: set[str], allow_missing: bool):
+    """Return {fragment_id: [gene, ...]} over every finished batch, and check coverage.
+
+    19_ph_features.sh writes one directory per ARRAY TASK, not per shard, so
+    there is no manifest to check against. processed.txt is what makes the run
+    checkable: a fragment that hit nothing carries no line in hits.tsv.gz and is
+    indistinguishable from a fragment that was never read, unless the batch says
+    which fragments it saw.
+    """
+    hits: dict[str, list[str]] = {}
+    seen: set[str] = set()
+    batches = sorted((out_dir / "ph_features").glob("task_*"))
+    done = 0
+    for d in batches:
         if not (d / ".done").exists():
-            missing.append(str(shard))
             continue
+        done += 1
+        for frag in (d / "processed.txt").read_text(encoding="utf-8").split():
+            if frag in seen:
+                raise SystemExit(f"FATAL: fragment {frag!r} appears in two batches; "
+                                 f"{d.name} overlaps an earlier one")
+            seen.add(frag)
         with gzip.open(d / "hits.tsv.gz", "rt", encoding="utf-8") as fh:
             for line in fh:
                 frag, _, genes = line.rstrip("\n").partition("\t")
-                yield frag, (genes.split(",") if genes else [])
-    if missing:
-        msg = (f"{len(missing)} of {len(manifest)} shards carry no .done "
-               f"(first: {', '.join(missing[:5])})")
+                hits[frag] = genes.split(",") if genes else []
+
+    unknown = seen - expected
+    if unknown:
+        raise SystemExit(f"FATAL: {len(unknown):,} fragments in the batches are not "
+                         f"in the index (first: {sorted(unknown)[:3]}); the shards "
+                         "and the index came from different runs of 10_shard.sh")
+    absent = expected - seen
+    if absent:
+        msg = (f"{len(absent):,} of {len(expected):,} fragments were never processed "
+               f"({done} finished batches)")
         if not allow_missing:
             raise SystemExit(f"FATAL: {msg}\n"
-                             "       Resubmit 19_ph_features.sh; it skips finished shards.")
+                             "       Resubmit 19_ph_features.sh; it skips finished tasks.")
         print(f"WARNING: {msg}", flush=True)
+    return hits, seen
 
 
 def fit(train_conf, allow_missing):
     shard_dir = Path(train_conf["shard_dir"])
     index = pd.read_csv(shard_dir / "fragment_index_train.csv")
     label_of = dict(zip(index["fragment_id"], index["label"]))
-    manifest = pd.read_csv(shard_dir / "manifest.csv")
 
+    hits, _ = read_batches(Path(train_conf["out_dir"]), set(label_of), allow_missing)
     counts = [Counter(), Counter()]
-    n_class = [0, 0]
-    n_hit_rows = 0
-    for frag, genes in iter_hits(Path(train_conf["out_dir"]), manifest, allow_missing):
-        y = label_of.get(frag)
-        if y is None:
-            raise SystemExit(f"FATAL: hits list fragment {frag!r}, absent from "
-                             "fragment_index_train.csv")
-        n_hit_rows += 1
-        counts[int(y)].update(set(genes))
+    for frag, genes in hits.items():
+        counts[int(label_of[frag])].update(set(genes))
+    n_hit_rows = len(hits)
     # Fragments with no hit carry no line, so the class totals come from the
     # index, not from the number of lines read.
-    n_class[0] = int((index["label"] == 0).sum())
-    n_class[1] = int((index["label"] == 1).sum())
+    n_class = [int((index["label"] == 0).sum()), int((index["label"] == 1).sum())]
 
     vocab = sorted(set(counts[0]) | set(counts[1]))
     idx = {g: i for i, g in enumerate(vocab)}
@@ -141,22 +156,17 @@ def fit(train_conf, allow_missing):
 def score(model, conf, split, allow_missing):
     shard_dir = Path(conf["shard_dir"])
     index = pd.read_csv(shard_dir / f"fragment_index_{split}.csv")
-    manifest = pd.read_csv(shard_dir / "manifest.csv")
     row = {f: i for i, f in enumerate(index["fragment_id"])}
 
+    hits, _ = read_batches(Path(conf["out_dir"]), set(row), allow_missing)
     logp = np.tile(np.log(model["prior"]) + model["s_const"], (len(index), 1))
     idx, delta = model["idx"], model["delta"]
-    n_hit, n_known = 0, 0
-    for frag, genes in iter_hits(Path(conf["out_dir"]), manifest, allow_missing):
-        r = row.get(frag)
-        if r is None:
-            raise SystemExit(f"FATAL: hits list fragment {frag!r}, absent from "
-                             f"fragment_index_{split}.csv")
+    n_hit, n_known = len(hits), 0
+    for frag, genes in hits.items():
         cols = [idx[g] for g in genes if g in idx]
-        n_hit += 1
         n_known += len(cols)
         if cols:
-            logp[r] += delta[:, cols].sum(axis=1)
+            logp[row[frag]] += delta[:, cols].sum(axis=1)
 
     m = logp.max(axis=1, keepdims=True)
     p = np.exp(logp - m)

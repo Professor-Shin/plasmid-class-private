@@ -5,7 +5,7 @@
 #SBATCH --partition=cpu
 #SBATCH --qos=cpu40h
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=16G
+#SBATCH --mem=32G
 #SBATCH --time=04:00:00
 #SBATCH --array=1-500%10
 #
@@ -18,16 +18,25 @@
 # same functions (tools-baseline/ph_features.py imports them from the installed
 # package) and writes the profile.
 #
+# ONE CALL PER TASK, NOT PER SHARD - the one way this differs from
+# 17_plasmidhunter.sh and the only reason the train split is affordable.
+# Measured on 20 ordinary train shards: 54.8 CPU-s a shard alone against 120.0
+# CPU-s for all twenty together, i.e. 51.4 CPU-s of fixed per-call cost (mostly
+# loading the 1.57 GB DIAMOND database) plus 0.29 CPU-s a contig. The train
+# split's 23,305 shards are 355 CPU-hr one at a time and about 38 CPU-hr
+# batched. foreach_shard still decides WHICH shards this task owns - the body
+# appends their paths to a list instead of running the tool - so the slicing is
+# the same code every other array script uses.
+#
 # 10 concurrent tasks x 4 CPUs = the 40-CPU cpu40h ceiling, so this script wants
-# the queue to itself; it is the expensive stage of the PlasmidHunter refit and
-# there is no point running it beside another array that would halve both.
+# the queue to itself.
 #
-# Same two upstream behaviours 17_plasmidhunter.sh works around apply: the
-# output directory is a disposable stage, and the DIAMOND database must already
-# be installed (00_setup_envs.sh), because a compute node may have no internet
-# and 10 tasks would try to download it at once.
+# The DIAMOND database must already be installed (00_setup_envs.sh): a compute
+# node may have no internet and 10 tasks would try to download it at once.
 #
-# Resumable: a shard whose output directory carries a .done sentinel is skipped.
+# Resumable at TASK granularity: a task whose output directory carries a .done
+# sentinel exits immediately. A task that dies redoes its whole batch, which is
+# the price of amortising the database load.
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
@@ -35,6 +44,8 @@ source server/env.sh
 source server/lib.sh
 
 MANIFEST="$SHARD_DIR/manifest.csv"
+TASK="${SLURM_ARRAY_TASK_ID:-1}"
+OUT="$TOOL_OUT/ph_features/task_$(printf '%05d' "$TASK")"
 
 cuaim_modules
 cuaim_activate "$ENV_PH"
@@ -49,54 +60,53 @@ if [[ ! -s "$PH_DBFILE" ]]; then
 fi
 mkdir -p "$TOOL_OUT/ph_features"
 
-run_shard() {
+if [[ -f "$OUT/.done" ]]; then
+  echo "SKIP: $OUT/.done exists ($(wc -l < "$OUT/processed.txt") fragments)"
+  exit 0
+fi
+
+STAGE="$TOOL_OUT/ph_features/.stage-task$(printf '%05d' "$TASK")-${SLURM_JOB_ID:-$$}"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+LIST="$STAGE/shards.txt"
+: > "$LIST"
+
+# foreach_shard owns the slicing; the body only records which FASTA to read.
+collect_shard() {
   local LINE="$1" SHARD="$2"
-  local OUT="$TOOL_OUT/ph_features/$SHARD"
   local FASTA="$SHARD_DIR/$SHARD.fasta"
-
-  banner "ph_features | shard $SHARD (manifest line $LINE)"
-
-  if [[ -f "$OUT/.done" ]]; then
-    echo "SKIP: $OUT/.done exists"
-    return 0
-  fi
-  if [[ ! -s "$FASTA" ]]; then
-    echo "FATAL: missing or empty shard FASTA $FASTA - run 10_shard.sh" >&2
-    return 1
-  fi
-
-  local N_CONTIGS N_BP STAGE RC
-  N_CONTIGS="$(shard_field "$MANIFEST" "$SHARD" n_fragments)"
-  N_BP="$(shard_field "$MANIFEST" "$SHARD" bp)"
-  echo "  input    $FASTA ($N_CONTIGS contigs, $N_BP bp)"
-
-  STAGE="$TOOL_OUT/ph_features/.stage-$SHARD-${SLURM_JOB_ID:-$$}-$LINE"
-  rm -rf "$STAGE"
-
-  RC=0
-  timed_tool "$STAGE.runtime.json" python "$SHARD" "$N_CONTIGS" "$N_BP" -- \
-      tools-baseline/ph_features.py \
-      --fasta "$FASTA" --outdir "$STAGE" \
-      --database "$PH_DBFILE" --cpu "$CPUS_PER_TOOL" || RC=$?
-
-  if [[ $RC -ne 0 ]]; then
-    echo "FATAL: ph_features.py exited $RC on shard $SHARD" >&2
-    ls -la "$STAGE" >&2 || true
-    return 1
-  fi
-  # An EMPTY hits.tsv.gz is a result (nothing in the shard hit the database), so
-  # only its absence is fatal. -f, not -s.
-  if [[ ! -f "$STAGE/hits.tsv.gz" ]]; then
-    echo "FATAL: ph_features.py wrote no hits.tsv.gz in $STAGE" >&2
-    ls -la "$STAGE" >&2 || true
-    return 1
-  fi
-
-  rm -rf "$OUT"
-  mv "$STAGE" "$OUT"
-  [[ -f "$STAGE.runtime.json" ]] && mv -f "$STAGE.runtime.json" "$OUT/runtime.json"
-  touch "$OUT/.done"
-  banner "ph_features done | shard $SHARD"
+  [[ -s "$FASTA" ]] || { echo "FATAL: missing or empty $FASTA - run 10_shard.sh" >&2; return 1; }
+  echo "$FASTA" >> "$LIST"
 }
+foreach_shard "$MANIFEST" collect_shard
 
-foreach_shard "$MANIFEST" run_shard
+if [[ ! -s "$LIST" ]]; then
+  echo "this task owns no shard; nothing to do"
+  rm -rf "$STAGE"
+  exit 0
+fi
+N_SHARDS=$(wc -l < "$LIST")
+banner "ph_features | task $TASK | $N_SHARDS shards"
+
+RC=0
+timed_tool "$STAGE.runtime.json" python "task_$TASK" "$N_SHARDS" 0 -- \
+    tools-baseline/ph_features.py \
+    --fasta-list "$LIST" --outdir "$STAGE" \
+    --database "$PH_DBFILE" --cpu "$CPUS_PER_TOOL" || RC=$?
+
+if [[ $RC -ne 0 ]]; then
+  echo "FATAL: ph_features.py exited $RC on task $TASK" >&2
+  ls -la "$STAGE" >&2 || true
+  exit 1
+fi
+# An EMPTY hits.tsv.gz is a result (nothing in the batch hit the database), so
+# only its absence is fatal. -f, not -s. processed.txt must be non-empty: it is
+# the proof the batch was read at all.
+[[ -f "$STAGE/hits.tsv.gz" ]] || { echo "FATAL: no hits.tsv.gz in $STAGE" >&2; exit 1; }
+[[ -s "$STAGE/processed.txt" ]] || { echo "FATAL: no processed.txt in $STAGE" >&2; exit 1; }
+
+rm -rf "$OUT"
+mv "$STAGE" "$OUT"
+[[ -f "$STAGE.runtime.json" ]] && mv -f "$STAGE.runtime.json" "$OUT/runtime.json"
+touch "$OUT/.done"
+banner "ph_features done | task $TASK | $(wc -l < "$OUT/processed.txt") fragments"
