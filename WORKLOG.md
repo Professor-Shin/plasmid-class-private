@@ -2101,3 +2101,63 @@ zou 27.5 [วัด] · PlasmidHunter 517.8 [ถอด] · PLASMe ≥ 3,277 บ�
   ฟิลด์ `train_seconds` ถ้าเปิดจะเปลี่ยน [เดา] ข้างบนเป็น [ถอด]
 - `run_plasclass.py` เทรน length bin เดียว (1000) ยังไม่ได้ตัดสินว่ารุ่น mixed
   ควรทำหลาย bin ตามต้นทางมั้ย
+
+## 2026-12-30 · ไปป์ไลน์ลูกผสม BLASTn→ESM-2 จูนบน validation แล้ววัดบน test
+
+**ทำอะไร** หั่น shard ของ validation (job `444207`) รัน BLASTn เดี่ยว ๆ ทั้งสอง split
+(`444216` validation · `444224` test) ให้คะแนน validation จาก checkpoint ของ ESM-2
+ด้วย `predict_split.py` แล้วจูนประตู (identity, coverage) บน validation
+ด้วย `analysis/hybrid_blastn_esm.py` ก่อนเอาไปใช้กับ test ครั้งเดียว
+
+**ผล**
+- BLASTn validation 5,517 shard 18:40 นาที · test 5,470 shard 17:19 นาที [วัด `sacct`]
+- ติด PLSDB: test 36,728/60,665 = 60.54% · validation 35,853/60,660 = 59.10% [วัด]
+  ตรงกับ coverage 0.605 ของ PLASMe ในหัวข้อ 6 → ยืนยันว่า `18_blastn.sh` ทำขั้นเดียวกันจริง
+- ประตูที่จูนได้: identity ≥ 0.92 coverage ≥ 0.75 [วัด บน validation] พื้นผิวแบน
+  สี่จุดถัดมาต่างกันในหลักหมื่น
+- test MCC: ESM-2 `best`@0.5 = 0.6817 · ESM-2 `best`@0.6996 = 0.7044 ·
+  **ลูกผสม = 0.7116** · PLASMe `balance` = 0.7385 [วัด `hybrid_blastn_esm.json`]
+- AUPRC: ESM-2 0.8591 → ลูกผสม 0.8908 (+0.0317) [วัด]
+- replicon MCC: ลูกผสม 0.9416 · PLASMe 0.8171 [วัด]
+
+**ทำไม** รายงานเทียบกับ `esm2_alone@val_tuned` ไม่ใช่ `@0.5` เพราะลูกผสมที่แค่ขยับ
+จุดทำงานจะชนะ `@0.5` โดยไม่มีข้อมูลจาก BLASTn เลย **กำไรจริงจึงเป็น +0.0072 ไม่ใช่
++0.0299** ส่วน AUPRC ที่ขึ้น 0.0317 เป็นหลักฐานว่า BLASTn เพิ่มข้อมูลจริง เพราะ AUPRC
+ไม่ขึ้นกับ threshold · ใช้ ensemble `best` ไม่ใช่ `final` เพราะ `train_eval.py:316-323`
+เซฟแค่ `best_state` เอาเกณฑ์จาก `best` ไปใช้กับ `final` คือเทียบ threshold ข้ามน้ำหนัก
+คนละชุด ผลคือตัวตั้งของ ESM-2+gc+ori ขยับ 0.6894 → 0.6817 · ทำ `config_v3_train.yaml`
+และ `config_v3_validation.yaml` แยก เพราะ `shard_by_assembly.py` ลบ `*.fasta` เดิม
+ทั้งหมดก่อนเขียน การสั่ง `--split validation` ด้วย `config_v3.yaml` จะลบ shard ของ test
+ทั้ง 5,470 ตัวทิ้งเงียบ ๆ
+
+**ค้าง**
+- **ลูกผสมยังแพ้ PLASMe ที่ระดับ fragment (−0.0269) แต่ชนะที่ระดับ replicon (+0.1245)
+  ยังไม่รู้ว่าทำไมทิศทางกลับกัน** และยังไม่ตัดสินว่าตารางหลักใช้ระดับไหน
+- ยังไม่ได้แยกผลลูกผสมเป็นกลุ่มในฐาน/นอกฐาน PLSDB อย่างที่ทำไว้ในหัวข้อ 11
+- ยังไม่ได้รัน `30_report.sh`
+
+## 2026-12-30 · เตรียมโค้ด retrain PlasmidHunter (ยังไม่ได้รันขั้นแพง)
+
+**ทำอะไร** เขียนสามไฟล์ — `tools-baseline/ph_features.py` (ดึงโปรไฟล์ยีนเก็บไว้)
+`server/19_ph_features.sh` (array job) `tools-baseline/fit_plasmidhunter.py`
+(เทรน GaussianNB ใหม่ + ให้คะแนน) แล้ว smoke test บน shard เดียว
+
+**ผล**
+- smoke test ผ่าน: shard 11 contig → 11 contig มี hit · 110 gene family · 30.4 s wall
+  40.1 s CPU ที่ 4 เธรด [วัด] ส่วนใหญ่เป็นค่าเปิดฐาน DIAMOND 1.57 GB
+- รูปปิดของ posterior ตรวจกับ `sklearn.GaussianNB` บนข้อมูลสังเคราะห์แล้ว
+  ต่างกัน **2e-14** [วัด] → ไม่ต้องสร้างเมทริกซ์ทึบ 257,267 × 630,200 = 1.30 TB
+- ราคาขั้น featurise ทุก split ยังเป็น **517.8 CPU-ชม.** [ถอด จากหัวข้อ 13] ยังไม่ได้รัน
+
+**ทำไม** PlasmidHunter มีสามส่วนที่เรียนมา — `database.dmnd` (3.9 M โปรตีน)
+`feature_genes` (630,200) และ `theta_/var_` **เทรนใหม่แค่สองส่วนหลัง ส่วนฐานยังเป็น
+ของเขา** เหมือนที่ PLASMe ยังใช้ PLSDB การสร้างฐานใหม่ต้องสร้างคลังจีโนมกับการ cluster
+ของผู้เขียนใหม่ทั้งหมด ซึ่งเป็นการทดลองคนละอัน · ไม่แตะ `17_plasmidhunter.sh` เพราะ
+การแก้จะทำให้ผล test ที่รันไปแล้ว 5,470 shard ใช้ไม่ได้ จึงแยกเป็นสคริปต์ใหม่ ·
+ยีนที่ไม่เคยเห็นใน train ถูกตัด ซึ่งตรงตามคำตอบ ไม่ใช่การประมาณ เพราะ θ กับ v เท่ากัน
+ทั้งสองคลาส เทอมหักกันใน posterior
+
+**ค้าง**
+- ยังไม่ได้หั่น shard ของ train split และยังไม่ได้ส่ง `19_ph_features.sh`
+  ซึ่งเป็นขั้น 517.8 CPU-ชม. (~13 ชม.จริงที่ 40 คอร์)
+- ยังไม่ได้ probe `build_pc_db()` ของ PLASMe และยังไม่มี `mcl`/`mcxload` ใน `$ENV_PLASME`
