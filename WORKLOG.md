@@ -2063,3 +2063,41 @@ task 1 (จูนเกณฑ์นอก test) ต้องรัน BLASTn บ
 - รัน BLASTn บน shard พวกนั้น ราว 9 CPU-ชม.
 - สร้างความน่าจะเป็นของ ESM-2 บน validation ใหม่ — checkpoint ครบแต่ไม่ได้เซฟ
   `*_validation.npy` ไว้ ต้องรัน inference ซ้ำบน GPU
+
+## 2026-12-30 · PlasClass กับ PlasFlow ไม่มี local DB คอมพิวต์ถูกสุด แต่ต้องเขียนรุ่น mixed ก่อน
+
+**ทำอะไร** ส่ง agent ไปอ่านโค้ดต้นทางของ PlasClass และ PlasFlow เทียบกับ wrapper
+ของเรา แล้วผมตรวจจุดที่ agent ไม่แน่ใจเองด้วยการอ่าน `run_zou_mixed.py` กับ
+`config.yaml:32-35` ไม่ได้รันงานบนคลัสเตอร์
+
+**ผล**
+- ทั้งคู่ **ไม่มี local DB** PlasClass = logistic regression บน canonical k-mer
+  k=3–7 10,952 มิติ · PlasFlow = DNN สามตัว vote กัน บน k-mer ดิบ k=5,6,7
+  21,504 มิติ ผ่าน TF-IDF ทั้งคู่นับจากลำดับตรง ๆ ไม่ผ่าน prodigal หรือ alignment [วัด]
+- คำถามเรื่องการทับซ้อนกับ test split จึงไม่เกิดกับสองตัวนี้เลย
+- wrapper ของเรา (`run_plasclass.py`, `run_plasflow.py`) รับ fragment ของเราตรง ๆ
+  อยู่แล้ว ซึ่งจำเป็น เพราะสคริปต์เทรนต้นทางสุ่ม fragment เองและแบ่ง split ที่ระดับ
+  fragment ส่วน `PlasFlow_train.py` ใช้ `tf.contrib` ของ TF 0.10 รันไม่ได้แล้ว
+- **ติดจุดเดียวกับที่ zou เคยติด** `prepare_features.py` วางบัฟเฟอร์สี่เหลี่ยม
+  `(n, 5000)` ต้องการความยาวเดียว v3 เป็น mixed-length `config.yaml:32-35` บันทึก
+  ข้อจำกัดนี้ไว้แล้ว ตัวที่แก้ไปแล้วมี `run_composition.py` กับ `run_zou_mixed.py`
+  ซึ่งนับทีละ fragment ด้วย `features.count_kmers_one` สองตัวนี้ยังไม่มีรุ่น mixed
+- ราคา: ตัวตั้งคือ zou บน v3 **27.5 CPU-ชม.** ทุก split [วัด `tool_runtime.csv`]
+  PlasClass กับ PlasFlow เป็นการกวาดเบสชุดเดียวกัน 7,777.6 Mbp ด้วย k มากกว่า
+  จึงอยู่ระดับสิบ CPU-ชม. **[เดา — ยังไม่ได้วัดตัวคูณ]**
+- หน่วยความจำคือข้อจำกัดจริง: เมทริกซ์ train ของ PlasFlow k=7 = 257,267 × 16,384 ×
+  4 ไบต์ = 16.9 GB · PlasClass = 11.3 GB [ถอด] ต้องเป็น float32
+
+**ทำไม** บันทึกเพราะมันเปลี่ยนลักษณะของงานข้อ 8 ในลำดับที่วางไว้ จากเดิมที่คิดว่าเป็น
+งานรัน กลายเป็นงานเขียนโค้ดสองไฟล์แล้วรันถูก ๆ ตามหลัง และ `run_zou_mixed.py` เขียน
+ไว้ชัดว่าต่างจากรุ่นเดิมสามเรื่อง การทำรุ่น mixed ของอีกสองตัวคือใช้สามข้อนั้นซ้ำ
+ไม่ใช่ออกแบบใหม่ ความเสี่ยงจึงต่ำ
+
+เทียบทั้งแผงแล้ว ลำดับความถูกคือ PlasFlow/PlasClass ระดับสิบ CPU-ชม. [เดา] ·
+zou 27.5 [วัด] · PlasmidHunter 517.8 [ถอด] · PLASMe ≥ 3,277 บวกขั้นที่ยังไม่รู้ [ถอด]
+
+**ค้าง**
+- ยังไม่ได้เปิด `results_mixed/plasclass_balanced.json` และ `plasflow_balanced.json`
+  ฟิลด์ `train_seconds` ถ้าเปิดจะเปลี่ยน [เดา] ข้างบนเป็น [ถอด]
+- `run_plasclass.py` เทรน length bin เดียว (1000) ยังไม่ได้ตัดสินว่ารุ่น mixed
+  ควรทำหลาย bin ตามต้นทางมั้ย
