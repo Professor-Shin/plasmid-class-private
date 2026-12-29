@@ -916,6 +916,21 @@ fragment ไร้ ORF ได้แถวศูนย์หนึ่งแถว
 ไม่ว่ามาจาก dataset ไหน · ข้าม split ที่ `n_shards==1` · default `--config` คือ v1
 **แก้ล่าสุด** `fa4fbbc` 2026-10-19
 
+### `esm2-attention/predict_split.py`
+**ทำอะไร** ให้คะแนน split หนึ่งด้วย checkpoint ที่ `train_eval.py` เขียนไว้แล้ว
+แล้วหยุด ไม่เทรนอะไรใหม่
+**ทำงานยังไง** เปิด `train` (เพื่อ standardise aux ด้วยสถิติของ train เท่านั้น)
+กับ split ที่ขอ → วนทุก variant × regime → โหลด `checkpoints/{regime}_{slug}_seed*.pt`
+ทุก seed → `predict()` ที่ import มาจาก `train_eval` → เฉลี่ย → เขียน
+`probs/{slug}_{regime}_ensemble_best_{split}.npy`
+**ต้องระวัง** **ได้เฉพาะ tag `best` ไม่มี `final`** เพราะ `train_eval.py:316-323`
+เซฟแค่ `best_state` อะไรที่จูนจากผลของสคริปต์นี้ต้องเอาไปใช้กับ
+`*_ensemble_best_test.npy` เท่านั้น ห้ามเอาไปใช้กับ `final` เพราะคนละน้ำหนัก ·
+**ไม่เขียนทับไฟล์เดิมถ้าไม่ใส่ `--overwrite`** ตั้งใจให้เป็นแบบนี้ เพราะการรัน
+`train_eval.py` ใหม่จะทับ `*_test.npy` กับ `esm2_variants.csv` แล้วตัวเลขที่รายงาน
+ไปแล้วจะขยับ · FATAL ถ้า `aux_dim` ใน checkpoint ไม่ตรงกับ config
+**แก้ล่าสุด** 2026-12-30 — สร้างใหม่
+
 ### `esm2-attention/train_eval.py`
 **ทำอะไร** ขั้นที่สอง: เทรน feature ladder (4 variant × regime) บน cache ที่ฝังแล้ว
 แล้วประเมินแบบถ่วงน้ำหนัก, ราย length bucket, ราย replicon
