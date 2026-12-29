@@ -81,9 +81,13 @@ run_shard() {
   STAGE="$TOOL_OUT/blastn/.stage-$SHARD-${SLURM_JOB_ID:-$$}-$LINE"
   rm -rf "$STAGE"; mkdir -p "$STAGE"
 
+  # No program name after `--`: timed_tool hands the args to run_tool, which
+  # resolves the TOOL LABEL (argument 2) on PATH and execs it. Repeating
+  # "blastn" here makes blastn its own first positional argument and it exits 1
+  # with "Too many positional arguments".
   timed_tool "$STAGE/runtime.json" blastn "$SHARD" "$N_CONTIGS" "$N_BP" -- \
-      blastn -query "$FASTA" -db "$PLASME_DB/plsdb_Mar30" \
-             -num_threads "$CPUS_PER_TOOL" -out "$STAGE/blastn.csv" -outfmt 6
+      -query "$FASTA" -db "$PLASME_DB/plsdb_Mar30" \
+      -num_threads "$CPUS_PER_TOOL" -out "$STAGE/blastn.csv" -outfmt 6
 
   # -out always creates the file; an empty one means no contig aligned.
   [[ -f "$STAGE/blastn.csv" ]] || { echo "FATAL: blastn wrote no file" >&2; return 1; }
