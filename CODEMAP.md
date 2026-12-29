@@ -1152,3 +1152,21 @@ v1/v2 แม้ตั้ง env แล้ว · จำนวน amino acid เ�
 "173 of the 381 plasmid replicons", "40:1") ใช้พิมพ์ผลของชุดอื่นแล้ว **ตัวเลขเหล่านี้
 จะผิดโดยที่ตารางด้านบนถูก**
 **แก้ล่าสุด** `aba11ed` 2026-11-02 · `48fc267` 2026-11-04
+
+### `analysis/hybrid_blastn_esm.py`
+**ทำอะไร** จูนเกณฑ์ (identity, coverage) ของไปป์ไลน์ลูกผสม BLASTn-ทางลัด +
+ESM-2-ตัวรับ บน validation แล้วเอาไปใช้กับ test ครั้งเดียว
+**ทำงานยังไง** `load_split()` เปิด embedding cache ของ split เอา `fragment_id`
+`label` `replicon_id` แล้ว **join กับ `predictions_blastn_<split>.csv` ด้วย
+fragment_id ไม่ใช่ลำดับแถว** เพราะ cache เรียงตามตารางชุดข้อมูล ส่วน
+`fragment_index_<split>.csv` เรียงตาม assembly · `hybrid_score()` คืน `1.0`
+ถ้าผ่านประตู BLASTn ไม่งั้นคืนความน่าจะเป็นของ ESM-2 · ไล่กริด identity
+0.70–1.00 ทีละ 0.01 × coverage 0.05–0.95 ทีละ 0.05 เลือกด้วย MCC ที่ threshold
+0.5 **บน validation เท่านั้น** · เขียน `hybrid_blastn_esm.json`
+**ต้องระวัง** อ่าน `<slug>_<regime>_ensemble_best_<split>.npy` **เท่านั้น** เพราะ
+`predict_split.py` สร้างได้แค่ ensemble ของ `best_state` เอาเกณฑ์ที่จูนตรงนี้ไปใช้
+กับไฟล์ `final` คือการเทียบ threshold ข้ามน้ำหนักคนละชุด และ **ตรวจจับจากไฟล์ผล
+ไม่ได้** ต้องอ่านบรรทัดแรกที่สคริปต์พิมพ์ชื่อไฟล์ออกมา · รายงาน
+`esm2_alone@val_tuned` คู่ไว้เสมอ เพราะลูกผสมที่แค่ขยับจุดทำงานจะชนะ
+`esm2_alone@0.5` โดยไม่มีข้อมูลจาก BLASTn เลย
+**แก้ล่าสุด** (ยังไม่ commit) 2026-12-30 — สร้างใหม่สำหรับ task 1
