@@ -53,7 +53,8 @@ case "$TOOL" in
   mobsuite)      SCRIPT="server/12_mobsuite.sh" ;;
   plasme)        SCRIPT="server/16_plasme.sh" ;;
   plasmidhunter) SCRIPT="server/17_plasmidhunter.sh" ;;
-  *) echo "FATAL: usage: $0 platon|mobsuite|plasme|plasmidhunter" >&2; exit 2 ;;
+  blastn)        SCRIPT="server/18_blastn.sh" ;;
+  *) echo "FATAL: usage: $0 platon|mobsuite|plasme|plasmidhunter|blastn" >&2; exit 2 ;;
 esac
 
 # PLASMe used to be throttled to 2 on the assumption that it holds its 12 GB

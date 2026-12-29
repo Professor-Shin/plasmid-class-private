@@ -503,8 +503,8 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 
 ### `server/15_tools_serial.sh`
 **ทำอะไร** รันทุก shard ของเครื่องมือหนึ่งตัวใน job เดียว แทน array
-**ทำงานยังไง** รับ `platon|mobsuite|plasme|plasmidhunter` → แบ่ง manifest เป็น
-`TOOL_BLOCKS` (default `PAR x 8`) ก้อนติดกัน → `xargs -P $PAR` เรียก 11/12/16/17
+**ทำงานยังไง** รับ `platon|mobsuite|plasme|plasmidhunter|blastn` → แบ่ง manifest เป็น
+`TOOL_BLOCKS` (default `PAR x 8`) ก้อนติดกัน → `xargs -P $PAR` เรียก 11/12/16/17/18
 ก้อนละครั้งด้วย `SHARD_RANGE="first-last"` → log ก้อนละไฟล์ชื่อตามบรรทัดเริ่มต้น
 **Slurm** cpu / cpu40h / 40 cpu / 64G / 2-00:00:00
 **ต้องระวัง** ต้องรัน 10 ก่อน · `#SBATCH` ของสคริปต์ลูกถูกเมิน เวลาจริงคือของ job รวม ·
@@ -516,8 +516,38 @@ plasmid และใหญ่พอ รัน Platon ทั้งสองโห
 `SLURM_CPUS_PER_TASK` ซึ่งในที่นี้คือ 40 ทั้งก้อน ไม่ใช่โควตาของ shard เดียว ·
 PLASMe ไม่ถูกหรี่เหลือ 2 อีกแล้ว — probe วัด peak RSS ได้ 2.0–2.1 GiB ต่ำกว่า Platon
 ที่ 3.4 GiB · ส่งซ้ำจะทำเฉพาะ shard ที่ขาด แต่ก้อนที่ล้มจะหยุดทั้งก้อน
-**แก้ล่าสุด** `a65c820` 2026-12-27 — ส่งเป็นก้อนด้วย `SHARD_RANGE` และคำนวณ
-`CPUS_PER_TOOL` เองแทนที่จะรับมาจาก allocation
+**แก้ล่าสุด** 2026-12-30 — เพิ่ม `blastn` เข้า dispatch ชี้ `server/18_blastn.sh`
+
+### `server/18_blastn.sh`
+**ทำอะไร** รันขั้นแรกของ PLASMe อย่างเดียว คือ `blastn` กับสำเนา PLSDB แล้วหยุด
+ไม่ทำ prodigal ไม่ทำ diamond ไม่เข้า transformer
+**ทำงานยังไง** โครงเดียวกับ `16_plasme.sh` — `foreach_shard` → stage dir →
+`timed_tool` → ย้าย `blastn.csv` กับ `runtime.json` เข้า `$TOOL_OUT/blastn/<shard>/`
+→ `touch .done`
+**Slurm** cpu / cpu40h / 4 cpu / 16G / 04:00:00 (รันผ่าน `15_tools_serial.sh blastn`
+ซึ่ง `#SBATCH` ของไฟล์นี้จะถูกเมิน)
+**ต้องระวัง** **คำสั่ง blastn ถูกคัดลอกจาก `PLASMe.py:189` ห้ามเติม flag**
+ไม่มี `-evalue` ไม่มี `-perc_identity` ไม่มี `-max_target_seqs` ถ้าเติมแล้วตัวเลข
+จะไม่ใช่ขั้นแรกของ PLASMe อีกต่อไป · `blastn.csv` ว่างคือผลลัพธ์ ไม่ใช่ความล้มเหลว
+ต่างจาก 16 ที่ PLASMe crash กับเคสนี้ · ใช้ `.nsq` เป็นตัวตรวจว่าฐานถูกสร้างแล้ว
+ไม่ใช่ `.dmnd` เพราะไม่ได้ใช้ diamond
+**แก้ล่าสุด** 2026-12-30 — สร้างใหม่
+
+### `tools-baseline/collect_blastn.py`
+**ทำอะไร** รวม `blastn.csv` ทุก shard เป็นตารางระดับ fragment
+`predictions_blastn_<split>.csv`
+**ทำงานยังไง** อ่าน `fragment_index_<split>.csv` เอาความยาวต่อ fragment →
+วนทุก shard ใน manifest → บรรทัดแรกของแต่ละ query คือ best hit →
+`identity = field3/100` · `coverage = field4 / ความยาว fragment` → กรอง
+`coverage <= MIN_COV` → join กลับเข้า index
+**ต้องระวัง** **สามอย่างลอกมาจาก PLASMe ห้ามเปลี่ยน** (1) best hit คือบรรทัด
+**แรก** ที่ blastn พิมพ์ ไม่ใช่ตัวที่ identity สูงสุด ตาม `PLASMe.py:253-256`
+(2) ตัวหารของ coverage คือความยาวของ contig เอง ไม่ใช่ของ reference
+(3) `MIN_COV = 0.0` ไม่ใช่ 0.15 เพราะ `PLASMe.py:571` ส่ง 0.0 มาจาก CLI ทับ default
+ใน signature — ถ้าใช้ 0.15 ตารางจะไม่ตรงกับ `predictions_plasme_*.csv` ·
+**ไม่ได้ทำ** คอลัมน์ `order` กับ `overlap` เพราะไม่มีกฎไหนที่ให้คะแนนจากตารางนี้ใช้
+ถ้าเพิ่มทีหลังต้องไม่ทำให้สามคอลัมน์แรกเปลี่ยน · shard ที่ไม่มี `.done` เป็น FATAL
+**แก้ล่าสุด** 2026-12-30 — สร้างใหม่
 
 ### `server/18_zou.sh`
 **ทำอะไร** retrain baseline ของ Zou et al. 2022 (6-mer MLP)
