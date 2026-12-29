@@ -1075,6 +1075,26 @@ PlasmidHunter เพื่อเทรน GaussianNB ใหม่ — เป็�
 `11/16/17` ไม่ต้องใช้ config เพราะอ่าน shard จาก `$SHARD_DIR` ซึ่ง `resolve_tools_dirs`
 บังคับให้ตรงกับ config อยู่แล้ว
 
+### `tools-baseline/fit_plasmidhunter.py`
+**ทำอะไร** เทรน Gaussian naive Bayes ของ PlasmidHunter ใหม่บน train split ของเรา
+แล้วให้คะแนน validation/test
+**ทำงานยังไง** `fit()` อ่าน `hits.tsv.gz` ทุก shard ของ train นับว่ายีนไหนปรากฏใน
+fragment ของคลาสไหนกี่ครั้ง → `theta = count / n_class` · `var = theta(1-theta) +
+epsilon` · `score()` ไม่สร้างเมทริกซ์ แต่ใช้รูปปิด
+`log P(x|c) = S_c + Σ_{j∈hits} -(1-2θ_cj)/(2v_cj)` โดย `S_c` คือ log-likelihood
+ของ fragment ที่ไม่มี hit เลย · เขียน `proba_plasmidhunter_refit_<split>.npy`
+เรียงตาม `fragment_index_<split>.csv` และ `plasmidhunter_refit.json`
+**ต้องระวัง** **เทรนใหม่แค่สองในสามส่วน** — `feature_genes` กับ `theta_/var_`
+ส่วน `database.dmnd` (3.9 M โปรตีนของผู้เขียน) **ยังเป็นของเขา** เหมือนที่ PLASMe
+ยังใช้ PLSDB ตัวเลขทุกตัวต้องรายงานพร้อมเส้นแบ่งนี้ ไม่งั้นมันอ่านเป็น retrain
+ทั้งท่อซึ่งไม่ใช่ · รูปปิดนี้ **ไม่ใช่การประมาณ** ตรวจกับ `sklearn.GaussianNB`
+บนข้อมูลสังเคราะห์แล้ว ต่างกัน 2e-14 · เมทริกซ์ทึบจะเป็น 257,267 × 630,200 =
+1.30 TB จึงสร้างไม่ได้ · ยีนที่ไม่เคยเห็นใน train ถูกตัด ซึ่ง**ตรงตามคำตอบ**
+เพราะ θ กับ v เท่ากันทั้งสองคลาส เทอมมันหักกันในอัตราส่วน posterior ·
+`epsilon = 1e-9 × max Var` ตาม sklearn ทำให้ยีนที่โผล่คลาสเดียวได้ variance
+2.5e-10 และ delta มหาศาล **นี่คือพฤติกรรมของรุ่นที่เผยแพร่ ห้ามแก้** ไม่งั้นเทียบกันไม่ได้
+**แก้ล่าสุด** (ยังไม่ commit) 2026-12-30 — สร้างใหม่สำหรับ task 5
+
 ### `tools-baseline/toolbase/{cfg,parse,rules}.py`
 **ทำอะไร** `cfg.py` โหลด config และ import เมตริกจาก `baseline/` · `parse.py` อ่านผล
 ของสี่เครื่องมือโดยจับคอลัมน์ผ่านชื่อที่ normalise แล้ว ไม่ใช่ตำแหน่ง ·
