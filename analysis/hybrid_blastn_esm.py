@@ -20,6 +20,23 @@ The header of every run prints which array it read; a run that mixes a
 validation threshold into the "final" test array is wrong and is not detectable
 from the output file, so the check is to read that line.
 
+TWO THRESHOLDS, NOT ONE. Splitting the test split by whether BLASTn aligned the
+fragment at all shows the single-threshold hybrid leaves something on the table:
+on the 60.5% it aligns the hybrid reaches 0.7958 MCC against ESM-2's 0.7604,
+but on the 39.5% it does not align the hybrid IS ESM-2 at 0.5 (0.3856) while
+ESM-2 at a tuned threshold gets 0.4204 there. The two groups have different
+prevalences - 32.8% against 7.2% plasmid - so one threshold cannot be right for
+both. `hybrid2` therefore carries one threshold for each:
+
+    plasmid if   identity >= I and coverage >= C          (the gate)
+            or   aligned     and ESM-2 >= t_aligned
+            or   not aligned and ESM-2 >= t_unaligned
+
+All three are tuned together on validation. The search is exact, not a greedy
+pass: for a fixed gate the two groups are disjoint, so TP and FP are additive
+and a sorted-score lookup gives every (t_aligned, t_unaligned) pair's confusion
+matrix in O(1), which makes the full 31 x 19 x 201 x 201 grid affordable.
+
 HONEST TUNING. (I, C) is chosen on the validation split only, and the chosen
 pair is then applied once to test. ESM-2 alone is reported on both splits at
 0.5 AND at its own validation-tuned threshold, because a hybrid that only moved
@@ -82,6 +99,85 @@ def load_split(cache_dir: Path, split: str, blastn_csv: Path, probs_npy: Path):
 def hybrid_score(df: pd.DataFrame, identity: float, coverage: float) -> np.ndarray:
     gate = (df["identity"].to_numpy() >= identity) & (df["coverage"].to_numpy() >= coverage)
     return np.where(gate, 1.0, df["esm"].to_numpy())
+
+
+def _counts_by_threshold(y: np.ndarray, s: np.ndarray, grid: np.ndarray):
+    """tp[k], fp[k] = positives / negatives in this group scoring >= grid[k]."""
+    pos = np.sort(s[y == 1])
+    neg = np.sort(s[y == 0])
+    tp = len(pos) - np.searchsorted(pos, grid, side="left")
+    fp = len(neg) - np.searchsorted(neg, grid, side="left")
+    return tp.astype(np.int64), fp.astype(np.int64)
+
+
+def _mcc_from_counts(tp, fp, n_pos, n_neg):
+    fn = n_pos - tp
+    tn = n_neg - fp
+    num = tp * tn - fp * fn
+    den = np.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
+    out = np.zeros_like(num, dtype=float)
+    ok = den > 0
+    out[ok] = num[ok] / den[ok]
+    return out
+
+
+def tune_two_thresholds(df: pd.DataFrame, grid: np.ndarray):
+    """Best (identity, coverage, t_aligned, t_unaligned) by MCC, searched exactly.
+
+    For a fixed gate the gated fragments are called plasmid outright and the
+    rest fall into two DISJOINT groups, so their true and false positives add.
+    That makes every (t_aligned, t_unaligned) pair an O(1) lookup once each
+    group's scores are sorted, and the whole grid a pair of broadcasts.
+    """
+    y = df["label"].to_numpy()
+    esm = df["esm"].to_numpy()
+    ident = df["identity"].to_numpy()
+    cov = df["coverage"].to_numpy()
+    aligned = df["reported"].to_numpy(dtype=bool)
+    n_pos, n_neg = int((y == 1).sum()), int((y == 0).sum())
+
+    best = None
+    for i in IDENTITY_GRID:
+        gate_i = ident >= i
+        for c in COVERAGE_GRID:
+            gate = gate_i & (cov >= c)
+            tp_g = int((y[gate] == 1).sum())
+            fp_g = int((y[gate] == 0).sum())
+            a = aligned & ~gate
+            u = ~aligned & ~gate
+            tp_a, fp_a = _counts_by_threshold(y[a], esm[a], grid)
+            tp_u, fp_u = _counts_by_threshold(y[u], esm[u], grid)
+            tp = tp_g + tp_a[:, None] + tp_u[None, :]
+            fp = fp_g + fp_a[:, None] + fp_u[None, :]
+            mcc = _mcc_from_counts(tp, fp, n_pos, n_neg)
+            k = int(np.argmax(mcc))
+            ka, ku = divmod(k, len(grid))
+            if best is None or mcc.flat[k] > best[0]:
+                best = (float(mcc.flat[k]), float(i), float(c),
+                        float(grid[ka]), float(grid[ku]))
+    return best
+
+
+def hybrid2_score(df: pd.DataFrame, identity: float, coverage: float,
+                  t_aligned: float, t_unaligned: float) -> np.ndarray:
+    """A score whose 0.5 threshold reproduces the three-branch rule.
+
+    Each branch's own threshold is mapped onto 0.5 by a monotone rescaling
+    inside its group, so AUPRC and the replicon mean stay meaningful and the
+    one comparison threshold is 0.5 for every model in the table.
+    """
+    gate = (df["identity"].to_numpy() >= identity) & (df["coverage"].to_numpy() >= coverage)
+    aligned = df["reported"].to_numpy(dtype=bool)
+    esm = df["esm"].to_numpy()
+    out = np.empty(len(df))
+    for sel, thr in ((aligned & ~gate, t_aligned), (~aligned & ~gate, t_unaligned)):
+        s = esm[sel]
+        # 0.5 * s/thr below the threshold, 0.5 + 0.5 * (s-thr)/(1-thr) above it.
+        lo = 0.5 * s / thr if thr > 0 else np.ones_like(s)
+        hi = 0.5 + 0.5 * (s - thr) / (1.0 - thr) if thr < 1 else np.zeros_like(s)
+        out[sel] = np.where(s >= thr, hi, lo)
+    out[gate] = 1.0
+    return out
 
 
 def mcc_at(y: np.ndarray, score: np.ndarray, threshold: float) -> float:
@@ -152,10 +248,20 @@ def main():
     esm_t = metrics.best_mcc_threshold(yv, val["esm"].to_numpy())
     log(f"ESM-2 alone, best-MCC threshold on validation: {esm_t:.4f}")
 
+    # The three-branch rule, tuned jointly on validation.
+    thr_grid = np.round(np.linspace(0.0, 1.0, 201), 4)
+    m2, I2, C2, TA, TU = tune_two_thresholds(val, thr_grid)
+    log(f"two-threshold rule on validation: identity >= {I2:.2f}, "
+        f"coverage >= {C2:.2f}, ESM-2 >= {TA:.3f} when aligned, "
+        f">= {TU:.3f} when not -> mcc {m2:.4f}")
+
     payload = {
         "esm_array_tag": tag,
         "identity": I, "coverage": C,
         "esm_tuned_threshold": float(esm_t),
+        "two_threshold": {"identity": I2, "coverage": C2,
+                          "t_aligned": TA, "t_unaligned": TU,
+                          "validation_mcc": m2},
         "grid_top20": grid_df.head(20).to_dict("records"),
         "splits": {},
     }
@@ -164,6 +270,7 @@ def main():
             entry("esm2_alone@0.5", df, df["esm"].to_numpy(), 0.5),
             entry("esm2_alone@val_tuned", df, df["esm"].to_numpy(), esm_t),
             entry("hybrid@val_tuned", df, hybrid_score(df, I, C), 0.5),
+            entry("hybrid2@val_tuned", df, hybrid2_score(df, I2, C2, TA, TU), 0.5),
         ]
         payload["splits"][name] = rows
         log(f"\n=== {name}")
@@ -186,6 +293,8 @@ def main():
                 entry("esm2_alone@0.5", sub, sub["esm"].to_numpy(), 0.5),
                 entry("esm2_alone@val_tuned", sub, sub["esm"].to_numpy(), esm_t),
                 entry("hybrid@val_tuned", sub, hybrid_score(sub, I, C), 0.5),
+                entry("hybrid2@val_tuned", sub,
+                      hybrid2_score(sub, I2, C2, TA, TU), 0.5),
             ]
             log(f"  -- {gname}: {len(sub):,} fragments, "
                 f"{sub['label'].mean():.2%} plasmid "

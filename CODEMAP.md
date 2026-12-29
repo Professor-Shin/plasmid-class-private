@@ -1220,7 +1220,12 @@ ESM-2-ตัวรับ บน validation แล้วเอาไปใช้�
 `label` `replicon_id` แล้ว **join กับ `predictions_blastn_<split>.csv` ด้วย
 fragment_id ไม่ใช่ลำดับแถว** เพราะ cache เรียงตามตารางชุดข้อมูล ส่วน
 `fragment_index_<split>.csv` เรียงตาม assembly · `hybrid_score()` คืน `1.0`
-ถ้าผ่านประตู BLASTn ไม่งั้นคืนความน่าจะเป็นของ ESM-2 · ไล่กริด identity
+ถ้าผ่านประตู BLASTn ไม่งั้นคืนความน่าจะเป็นของ ESM-2 · `hybrid2_score()` ใช้
+**สอง threshold** คนละค่าสำหรับกลุ่มที่ BLASTn ติดกับไม่ติด เพราะ positive rate
+ต่างกัน 32.8% กับ 7.2% threshold เดียวจึงถูกไม่ได้ทั้งคู่ · `tune_two_thresholds()`
+ค้นหา **ครบทั้งกริด ไม่ใช่ greedy** — เมื่อประตูคงที่ สองกลุ่มไม่ทับกัน TP/FP
+จึงบวกกันได้ การเรียงคะแนนล่วงหน้าทำให้ทุกคู่ `(t_aligned, t_unaligned)` เป็น
+lookup O(1) กริด 31 × 19 × 201 × 201 จึงรันได้ · ไล่กริด identity
 0.70–1.00 ทีละ 0.01 × coverage 0.05–0.95 ทีละ 0.05 เลือกด้วย MCC ที่ threshold
 0.5 **บน validation เท่านั้น** · เขียน `hybrid_blastn_esm.json`
 **ต้องระวัง** อ่าน `<slug>_<regime>_ensemble_best_<split>.npy` **เท่านั้น** เพราะ
