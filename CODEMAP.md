@@ -991,6 +991,14 @@ identity ของ dataset** · รัน `--regimes/--variants` ย่อยจ
 
 # `tools-baseline/` — เครื่องมือสำเร็จรูปที่เทรนมาแล้ว
 
+**สาม config ตั้งแต่ 2026-12-30** — `config_v3_validation.yaml` เพิ่มเข้ามาเพื่อหั่น
+shard ของ validation split สำหรับจูนเกณฑ์ลูกผสม BLASTn + ESM-2 นอก test split
+**ต้องมีไฟล์แยก ห้ามสั่ง `--split validation` กับ `config_v3.yaml`** เพราะ
+`shard_by_assembly.py` เขียน FASTA ลง `shard_dir` เดียวกันทุก split และก่อนเขียน
+มันลบ `*.fasta` เดิมทั้งหมด การสั่งแบบนั้นจะลบ shard ของ test ทั้ง 5,470 ตัวทิ้งเงียบ ๆ
+สี่คีย์ที่ขยับพร้อมกัน: `split` `shard_dir` `out_dir` `results_dir` ส่วน `dataset_dir`
+ไม่ขยับเพราะเป็นชุดเดียวกัน · ส่งผ่าน `TOOLS_CONFIG=` ตอน submit
+
 มีสอง config: `config.yaml` (v1 — `dataset_mixed`, `results_mixed`, `shards`, `out`)
 และ `config_v3.yaml` (สร้าง 2026-12-25 — `dataset_v3`, `../baseline/results_v3`,
 `shards_v3`, `out_v3`) ยืนยันด้วย `yaml.safe_load` แล้วว่าต่างกัน**แค่สี่คีย์นี้**
