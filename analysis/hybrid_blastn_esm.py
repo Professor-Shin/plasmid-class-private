@@ -173,6 +173,30 @@ def main():
                 f"prec {f['precision']:.4f}  rec {f['recall']:.4f}  "
                 f"auprc {f['auprc']:.4f} | replicon mcc {rp['mcc']:.4f}")
 
+        # Where the gain comes from. The two groups have different prevalences,
+        # so an MCC in one is NOT comparable with an MCC in the other - only the
+        # three models inside one group are comparable with each other.
+        groups = {}
+        for gname, sel in (("aligned", df["reported"].to_numpy(dtype=bool)),
+                           ("not_aligned", ~df["reported"].to_numpy(dtype=bool))):
+            sub = df.loc[sel]
+            if len(sub) == 0 or sub["label"].nunique() < 2:
+                continue
+            groups[gname] = [
+                entry("esm2_alone@0.5", sub, sub["esm"].to_numpy(), 0.5),
+                entry("esm2_alone@val_tuned", sub, sub["esm"].to_numpy(), esm_t),
+                entry("hybrid@val_tuned", sub, hybrid_score(sub, I, C), 0.5),
+            ]
+            log(f"  -- {gname}: {len(sub):,} fragments, "
+                f"{sub['label'].mean():.2%} plasmid "
+                "(prevalence differs between groups; compare models, not groups)")
+            for r in groups[gname]:
+                f = r["fragment"]
+                log(f"     {r['model']:22s} mcc {f['mcc']:.4f}  "
+                    f"prec {f['precision']:.4f}  rec {f['recall']:.4f}  "
+                    f"auprc {f['auprc']:.4f}")
+        payload.setdefault("groups", {})[name] = groups
+
     dest = Path(args.out)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(payload, indent=2), encoding="utf-8")
