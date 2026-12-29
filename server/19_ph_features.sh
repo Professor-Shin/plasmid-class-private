@@ -54,6 +54,20 @@ source server/lib.sh
 
 MANIFEST="$SHARD_DIR/manifest.csv"
 TASK="${SLURM_ARRAY_TASK_ID:-1}"
+
+# foreach_shard's slice size CANNOT be left to default here. env.sh:216 sets
+# SHARDS_PER_TASK=1 unconditionally, and foreach_shard checks SHARDS_PER_TASK
+# BEFORE SLURM_ARRAY_TASK_MAX (lib.sh:297), so "one shard per task" wins over
+# the derived slice and a 30-task array silently covers 30 of 23,305 shards and
+# reports COMPLETED. That is exactly what job 444232 did. submit_all.sh gets
+# this right by computing PER_TASK itself and exporting it; this script is
+# submitted by hand, so it computes its own and overrides. PH_SHARDS_PER_TASK
+# is the only way to ask for something else.
+TOTAL_SHARDS=$(( $(wc -l < "$MANIFEST") - 1 ))
+N_TASKS="${SLURM_ARRAY_TASK_MAX:-1}"
+SHARDS_PER_TASK="${PH_SHARDS_PER_TASK:-$(( (TOTAL_SHARDS + N_TASKS - 1) / N_TASKS ))}"
+export SHARDS_PER_TASK
+echo "slice: $TOTAL_SHARDS shards / $N_TASKS tasks = $SHARDS_PER_TASK per task"
 OUT="$TOOL_OUT/ph_features/task_$(printf '%05d' "$TASK")"
 
 cuaim_modules

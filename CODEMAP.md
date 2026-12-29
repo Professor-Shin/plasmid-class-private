@@ -451,7 +451,11 @@ shard ของ v1 อยู่คนละโฟลเดอร์ (`shards/`) 
 `$TOOL_OUT/ph_features/task_NNNNN/` สามไฟล์ `hits.tsv.gz` (`<fragment_id>\t<gene>,...`
 เฉพาะ contig ที่มี hit) `dropped.txt` (สั้นกว่า 1 kb) `processed.txt`
 (**ทุก fragment ที่อ่าน** มี hit หรือไม่ก็ตาม)
-**ต้องระวัง** `processed.txt` คือสิ่งเดียวที่ทำให้ตรวจความครบได้ — fragment ที่ไม่มี
+**ต้องระวัง** **ต้องตั้ง `SHARDS_PER_TASK` เอง** — `env.sh:216` ตั้งเป็น 1 เสมอ
+และ `foreach_shard` เช็ก `SHARDS_PER_TASK` **ก่อน** `SLURM_ARRAY_TASK_MAX`
+(`lib.sh:297`) ถ้าไม่ override array 30 task จะทำแค่ 30 shard จาก 23,305
+แล้วรายงาน COMPLETED เงียบ ๆ ซึ่งเกิดขึ้นจริงกับ job 444232 · `processed.txt`
+คือสิ่งเดียวที่ทำให้ตรวจความครบได้ — fragment ที่ไม่มี
 hit ไม่มีบรรทัดใน `hits.tsv.gz` ถ้าไม่มีไฟล์นี้จะแยก "อ่านแล้วไม่ติด" กับ
 "ไม่เคยอ่าน" ไม่ออก · `hits.tsv.gz` **ว่างคือผลลัพธ์** เช็ก `-f` ไม่ใช่ `-s`
 ส่วน `processed.txt` ต้องไม่ว่าง · resume ที่ระดับ **task** ไม่ใช่ shard
