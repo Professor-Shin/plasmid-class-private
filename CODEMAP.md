@@ -456,7 +456,11 @@ hit ไม่มีบรรทัดใน `hits.tsv.gz` ถ้าไม่ม�
 "ไม่เคยอ่าน" ไม่ออก · `hits.tsv.gz` **ว่างคือผลลัพธ์** เช็ก `-f` ไม่ใช่ `-s`
 ส่วน `processed.txt` ต้องไม่ว่าง · resume ที่ระดับ **task** ไม่ใช่ shard
 task ที่ตายต้องทำใหม่ทั้งก้อน ซึ่งเป็นราคาของการ amortise ค่าเปิดฐาน ·
-`--array=1-500%10` × 4 CPU = เพดาน 40 CPU ของ `cpu40h` พอดี อย่ารันคู่กับ array อื่น ·
+`--array=1-30%3` × 13 CPU — partition `cpu` มี **partition QoS `limit_job_cpu`
+ที่ไม่มีใครเห็นจนกว่ามันจะปฏิเสธ**: `MaxSubmitJobsPerUser=30` (array element นับเป็น
+job `--array=1-500` จึงถูกปฏิเสธด้วย `QOSMaxSubmitJobPerUserLimit`) และ
+`MaxJobsPerUser=3` · บวกเพดาน 40 CPU ของ `cpu40h` → 3 × 13 = 39 CPU
+**เพดาน 30 job เป็นของ user ซึ่งเป็นบัญชีร่วม ต้องส่งทีละ split ห้ามส่งพร้อมกัน** ·
 ถ้าเปลี่ยนจำนวน array element ต้องลบ `task_*` เดิมทิ้งก่อน ไม่งั้นการแบ่ง slice
 เปลี่ยนแล้ว fragment จะซ้ำข้าม task — `fit_plasmidhunter.py` จับได้และหยุด
 **ทำไมถึง batch** [วัด บน 20 train shard · 235 contig] หนึ่ง shard ต่อหนึ่ง call

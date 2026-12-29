@@ -4,10 +4,10 @@
 #SBATCH --error=server/logs/ph_features-%A_%a.err
 #SBATCH --partition=cpu
 #SBATCH --qos=cpu40h
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=32G
-#SBATCH --time=04:00:00
-#SBATCH --array=1-500%10
+#SBATCH --cpus-per-task=13
+#SBATCH --mem=64G
+#SBATCH --time=08:00:00
+#SBATCH --array=1-30%3
 #
 # PlasmidHunter's featurisation, kept instead of thrown away.
 #
@@ -28,8 +28,17 @@
 # appends their paths to a list instead of running the tool - so the slicing is
 # the same code every other array script uses.
 #
-# 10 concurrent tasks x 4 CPUs = the 40-CPU cpu40h ceiling, so this script wants
-# the queue to itself.
+# WHY 30 TASKS, 3 AT A TIME, 13 CPUS. The cpu partition carries a partition QoS
+# (limit_job_cpu) that nobody reads until it rejects a submission:
+#
+#   MaxSubmitJobsPerUser  30     an array element is a job, so --array=1-500 is
+#                                refused outright with QOSMaxSubmitJobPerUserLimit
+#   MaxJobsPerUser         3     only three elements ever run at once
+#
+# and QoS cpu40h caps the account at 40 CPUs. Three running tasks x 13 CPUs = 39,
+# which is as much of the ceiling as 3 jobs can hold. The 30-job limit is per
+# USER and this is a shared account, so the three splits are submitted one
+# after another, not together.
 #
 # The DIAMOND database must already be installed (00_setup_envs.sh): a compute
 # node may have no internet and 10 tasks would try to download it at once.
