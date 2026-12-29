@@ -1045,6 +1045,29 @@ identity ของ dataset** · รัน `--regimes/--variants` ย่อยจ
 ด้วยผลของรอบนั้นอย่างเดียว
 **แก้ล่าสุด** `ffa2382` 2026-11-04 — แยก "ไม่มีสัญญาณ" ออกจาก "threshold ผิดสำหรับ base rate นี้"
 
+### `baseline/baselines/kmer_mixed.py` · `run_plasclass_mixed.py` · `run_plasflow_mixed.py`
+**ทำอะไร** รุ่น mixed-length ของ PlasClass กับ PlasFlow พร้อม cache k-mer
+ที่นับทีละ fragment
+**ทำงานยังไง** `kmer_mixed.build_counts()` วนอ่าน FASTA ทีละ record แล้วนับด้วย
+`features.count_kmers_one` เขียนลง memmap `kmix_{split}_k{K}{f|c}.u32`
+**เรียงตาม CSV ไม่ permute** (ต่างจาก `prepare_features.py` ที่เก็บ train แบบ
+สลับไว้แล้ว) การสลับไปอยู่ใน `CountStream` แทน · `.json` ถูกเขียน**ท้ายสุด** จึงใช้
+เป็นเครื่องหมายว่า cache ใช้ได้ · `run_plasclass_mixed.py` ต่อความถี่ canonical
+k=3–7 เป็น 10,952 คอลัมน์ → StandardScaler → LogisticRegression (lbfgs)
+regime `balanced` อย่างเดียว · `run_plasflow_mixed.py` DNN สามตัว k=5,6,7
+non-canonical ผ่าน TF-IDF แล้ว vote
+**ต้องระวัง** **uint32 ไม่ใช่ uint16** — fragment 100 kb มี 3-mer เกิน 65,535 ตัวได้
+ซึ่งที่ 5 kb เป็นไปไม่ได้ ถ้าใช้ uint16 มันจะ wrap เงียบ ๆ สคริปต์เช็ก overflow
+ทุกแถว · `features._iter_blocks` ฮาร์ดโค้ด itemsize 2 ไบต์ **อ่านไฟล์พวกนี้ไม่ได้**
+จึงมี `kmer_mixed.fit_tfidf` ที่ทำเลขเดียวกันบน uint32 และเซฟเป็น
+`tfidf_mixed_k{K}.npy` คนละชื่อกับของ fixed-length ซึ่งฟิตจากตัวเลขคนละชุด ·
+**`run_plasclass_mixed.py` เทรนโมเดลเดียวครอบทุกความยาว ซึ่งต่างจากไปป์ไลน์ที่
+เผยแพร่** (PlasClass มีโมเดลต่อ length bin และ v3 กินสี่ bin) บันทึกไว้ใน JSON
+ช่อง `length_bins: "pooled"` ห้ามเอาขึ้นตารางโดยบอกว่าเป็น PlasClass ตามต้นฉบับ ·
+PlasFlow ไม่มีคู่ counts/lengthnorm แบบ `run_zou_mixed.py` เพราะ TF-IDF
+L2-normalise ทุกแถวอยู่แล้ว ความยาวจึงหักออกไปเอง
+**แก้ล่าสุด** (ยังไม่ commit) 2026-12-30 — สร้างใหม่สำหรับ task 8
+
 ### `baseline/{run_composition,summarize,verify_features,capture_environment}.py`
 **ทำอะไร** `run_composition.py` logistic regression 5 แบบ (`gc_only` `ori_only`
 `gc+ori` `kmer5` `kmer5+gc+ori`) บนทั้ง dataset โดยไม่ subsample ·
