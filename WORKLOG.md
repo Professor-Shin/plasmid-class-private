@@ -2264,3 +2264,43 @@ cache ชุดเดียวกัน งานที่ตายตอนเ�
 - ยังไม่รู้ว่าเฟสเทรนใช้เวลาเท่าไร 2 วันอาจมากเกินไปมาก ลดได้เมื่อ 444399 จบ
 - `CLAUDE.md` บอกว่า `server/30_report.sh` ยังชี้ v1 **ไม่จริงแล้ว** ไฟล์จริง default
   เป็น `dataset_v3`/`results_v3`/`cache_v3` ตั้งแต่ 2026-12-25
+
+## 2026-12-30 · PlasClass/PlasFlow ความยาวผสมจบ · และ gc_signal.py เคยอ่านชุดผิดมาตลอด
+
+**ทำอะไร** job 444399 รัน `server/19b_mixed_baselines.sh` จบ · job 444400
+(`30_report.sh`) **ล้ม** จึงไล่หาสาเหตุ แก้ `analysis/gc_signal.py`
+`analysis/dump_tables.py` `server/30_report.sh` แล้วส่งใหม่เป็น 444445 ซึ่งผ่าน
+
+**ผล — baseline ความยาวผสม** [วัด ทั้งหมด]
+- PlasClass balanced: fragment MCC 0.5518 · replicon 0.8084 · **lbfgs ชน
+  `max_iter=1000` พอดี (`n_iter=1000`) ไม่ลู่เข้า** ค่านี้เป็นขอบล่าง
+- PlasFlow vote balanced: 0.6334 / replicon 0.8568 · full: 0.6377 / replicon 0.7962
+- แยกตาม k (balanced): k5 0.6042 · k6 0.6072 · k7 0.5797 → **โหวตชนะทุกตัวเดี่ยว
+  +0.0262** ตรงกับเหตุผลที่เปเปอร์ใช้ ensemble
+- เวลา: นับ k-mer 1:40:31 (76% ของ job) · เทรนทั้งหมด 31:13 · รวม 2:11:47 [วัด sacct]
+
+**ผล — gc_signal.py อ่านชุดผิด**
+- `DATASET` กับ `REPLICONS` ฮาร์ดโค้ดเป็น v1 **ไม่มี env override** ขณะที่
+  `BASE_RESULTS`/`ESM_RESULTS`/`ESM_CACHE` override ได้ และ `30_report.sh` ตั้งเป็น v3
+- `fragment_id` เป็นเลขลำดับที่ v1 กับ v3 ใช้ซ้ำกัน inner merge จึง**สำเร็จ**
+  บนแถวที่ไม่เกี่ยวกัน รายงานว่ามี test plasmid fragment 416 ตัว (v3 มี 13,786)
+  แล้วตัดทุกโมเดลทิ้งเพราะเหลือ <30 แถว เขียน CSV ว่าง → `dump_tables.py` ตายที่
+  `EmptyDataError` หลังพิมพ์ตารางอื่นครบแล้ว
+- หลังแก้: plasmid fragment 13,786 ตัว **หาโฮสต์เจอครบทุกตัว** median |GC gap|
+  0.0247 · mean signed gap −0.0246 · 12 โมเดลเข้าตาราง
+- **ที่ GC gap ≤ 0.01 — ESM-2 recall 0.800 ส่วน gc_only 0.455** และ 0.800 ยังสูงกว่า
+  ค่าดีที่สุดของ gc_only ในทุก bin (0.648) · ช่วงของ recall ตลอด gap:
+  gc_only 0.193 · kmer5+gc+ori 0.171 · ESM-2 0.125 · Zou lengthnorm 0.097
+
+**ทำไม** แก้ให้ห้าพาธ override ได้ครบและ default เป็น v3 ทั้งหมด เพราะปัญหาไม่ใช่
+ค่า default ตัวใดตัวหนึ่งผิด แต่คือ**บางตัวขยับได้บางตัวขยับไม่ได้** ซึ่งรับประกันว่า
+จะหลุดคนละชุดกันสักวัน · ให้ `sys.exit` พร้อมพิมพ์ห้าพาธเมื่อไม่เหลือโมเดลเลย
+เพราะอาการเดิมคือเขียนไฟล์ว่างแล้วจบด้วย exit 0 ซึ่งมองไม่เห็นจนกว่าจะมีคนอ่านต่อ
+
+**ค้าง**
+- `dump_tables.py` **ยังไม่มีหัวข้อสำหรับ `plasclass_mixed` `plasflow_mixed`
+  `plasmidhunter_refit`** สามตัวนี้เข้าตาราง GC signal แล้ว (เพราะ glob `proba_*`)
+  แต่ไม่มีตารางผลของตัวเอง ต้องเพิ่ม
+- PlasClass ยังไม่ลู่เข้า ยังไม่ได้ลองเพิ่ม `max_iter` หรือลด `C`
+- ตัวเลขที่ประมาณไว้ว่านับ k-mer = 1.2 core-ชม. **ต่ำไป 1.4 เท่า** ของจริง 1.675 ชม.
+  เพราะ benchmark วัดแค่ `count_kmers_one` ไม่ได้นับการอ่าน FASTA กับเขียน memmap
