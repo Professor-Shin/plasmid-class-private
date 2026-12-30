@@ -1188,3 +1188,81 @@ objective อื่น
 `esm2-attention/results_v3/hybrid_blastn_esm.json` สร้างโดย
 `analysis/hybrid_blastn_esm.py` · แถว PLASMe จาก `baseline/results_v3/tool_baselines.csv`
 นโยบาย `chromosome` ทุกแถวคิดบน 60,665 fragment เท่ากัน
+
+## 18. PlasmidHunter เทรนใหม่บน split ของเรา — **MCC 0.6172 → 0.7197**
+
+หัวข้อ 13 บอกว่า PlasmidHunter retrain ได้และถูก ตอนนี้ทำจริงแล้ว
+
+### ทำอะไรไปบ้าง
+
+เครื่องมือที่เผยแพร่ลบ temp dir ของตัวเองทิ้ง เหลือแค่ `predictions.tsv` โปรไฟล์ยีน
+ที่ GaussianNB คิดมาจากจึงหายไปทุกครั้ง `server/19_ph_features.sh` +
+`tools-baseline/ph_features.py` รัน Prodigal กับ DIAMOND ขั้นเดียวกัน (import
+`filter_fasta` `gene_content_profile` `prodigal` จากแพ็กเกจที่ติดตั้ง ไม่ได้เขียนใหม่)
+แล้ว**เก็บ**โปรไฟล์ไว้
+
+สิ่งที่เทรนใหม่คือ vocabulary ของยีนกับ `theta_`/`var_` เท่านั้น
+`database.dmnd` (3.9 M โปรตีน) ยังเป็นของผู้เขียน — หลักเดียวกับที่ PLASMe ยังใช้ PLSDB
+
+### ผล
+
+| | เครื่องมือที่เผยแพร่ | เทรนใหม่บน train ของเรา | ต่าง |
+|---|---|---|---|
+| MCC (fragment) | 0.6172 [วัด] | **0.7197** [วัด] | **+0.1025** |
+| F1 | 0.7047 [วัด] | 0.7854 [วัด] | +0.0807 |
+| precision | 0.5895 [วัด] | 0.7275 [วัด] | +0.1380 |
+| recall | 0.8758 [วัด] | 0.8533 [วัด] | −0.0225 |
+| AUPRC | 0.5445 [วัด] | 0.6541 [วัด] | +0.1096 |
+| MCC (replicon) | 0.8361 [วัด] | **0.9155** [วัด] | +0.0794 |
+
+validation ได้ 0.7201 / replicon 0.9124 ซึ่งห่างจาก test 0.0004 [วัด] — ไม่มีสัญญาณ
+ว่า overfit split ไหนเป็นพิเศษ
+
+**ที่ขยับคือ precision ไม่ใช่ recall** ของเดิม recall สูงกว่าแต่ precision 0.5895
+แปลว่ามันเดา "plasmid" เกินจริง การเทรนบน prior 21.99% ของ train แก้ตรงนี้
+
+### ขนาดของ vocabulary
+
+| | จำนวน gene family |
+|---|---|
+| โมเดลที่เผยแพร่ | 630,200 [วัด จาก `n_features_released`] |
+| เทรนใหม่บน train ของเรา | **1,338,869** [วัด] |
+
+ใหญ่ขึ้น 2.1 เท่า เพราะ train split ของเรามี 257,267 fragment ครอบคลุม assembly
+มากกว่าที่ผู้เขียนใช้ · `epsilon` (var smoothing ของ sklearn) ออกมา 3.050e-12 [วัด]
+
+### fragment ที่ไม่มียีนเลย
+
+| split | fragment | มี hit ≥1 | ไม่มีเลย |
+|---|---|---|---|
+| train | 257,267 | 255,000 | 2,267 (0.88%) [วัด] |
+| validation | 60,660 | 60,155 | 505 (0.83%) [ถอด] |
+| test | 60,665 | 60,117 | 548 (0.90%) [ถอด] |
+
+กลุ่มนี้ได้เวกเตอร์ศูนย์ทั้งแถว คะแนนจึงเป็น prior ล้วน — ยังไม่ได้แยกวัดว่ามันถูกผิดยังไง
+
+### ราคา
+
+| ขั้น | ราคา |
+|---|---|
+| featurise train (23,305 shard) | **25.5 CPU-ชม.** [ถอด: 51:21 CPU × 30 task] |
+| featurise validation + test | 30 task เท่ากัน จบใน 18 นาทีจริง [วัด] |
+| fit + score ทั้งสาม split | จบในรอบ `srun` เดียว [วัด] |
+
+เทียบกับการยิงทีละ shard ซึ่งจะเป็น 355 CPU-ชม. [ถอด: 51.4 CPU-s ต่อ call ×
+23,305 + 0.29 CPU-s ต่อ contig] — **ถูกลง 13.9 เท่าเพราะรวม shard เข้า DIAMOND
+ครั้งเดียวต่อ task** ค่าคงที่ส่วนใหญ่คือโหลดฐาน DIAMOND 1.57 GB
+
+### ยังเทียบไม่ได้กับอะไร
+
+ตัวเลข 0.7197 นี้**ยังต่ำกว่าลูกผสมสอง threshold (0.7810) และ PLASMe (0.7385)**
+ที่ระดับ fragment แต่ **replicon MCC 0.9155 สูงกว่า PLASMe (0.8171) มาก**
+ทิศทางตรงข้ามกันแบบเดียวกับที่หัวข้อ 16 เจอ ยังไม่รู้สาเหตุ
+
+### ที่มาของตัวเลข
+
+`baseline/results_v3/plasmidhunter_refit.json` สร้างโดย
+`tools-baseline/fit_plasmidhunter.py` · แถว "เครื่องมือที่เผยแพร่" จาก
+`baseline/results_v3/tool_baselines.csv` นโยบาย `chromosome` ·
+รูปปิด sparse ของ GaussianNB ตรวจกับ `sklearn.naive_bayes.GaussianNB`
+บนข้อมูลสังเคราะห์ 400×60 แล้ว proba ต่างกันมากสุด 1.97e-14 [วัด]
