@@ -1287,3 +1287,26 @@ lookup O(1) กริด 31 × 19 × 201 × 201 จึงรันได้ · �
 `not_aligned` ด้วย ซึ่ง **positive rate ต่างกัน เทียบ MCC ข้ามกลุ่มไม่ได้**
 เทียบได้แค่โมเดลต่อโมเดลภายในกลุ่มเดียวกัน
 **แก้ล่าสุด** `38cff85` 2026-12-30 — สร้างใหม่สำหรับ task 1 · เพิ่มการแยกกลุ่ม
+
+### `analysis/replicon_vs_fragment.py`
+**ทำอะไร** หาสาเหตุว่าทำไมการจัดอันดับระดับ fragment กับระดับ replicon บน v3 test
+ถึงสลับกัน โดยเทียบ PLASMe `balance` กับ ESM-2+gc+ori แล้วแยกสามสาเหตุที่เป็นไปได้
+ออกจากกัน
+**ทำงานยังไง** `load()` เปิด embedding cache ของ split เอา `fragment_id` `label`
+`replicon_id` + โหลด `$ESM_ARRAY` แล้ว **join กับ `predictions_plasme_<split>.csv`
+ด้วย fragment_id ไม่ใช่ลำดับแถว** · เติม 0 ให้ fragment ที่ PLASMe ไม่รายงาน
+(นโยบาย `chromosome` ตรงกับแถวพาดหัว) · รวมเป็น replicon สามแบบ — `plasme_mean`
+(label แข็ง จึงเท่ากับโหวตข้างมาก) `esm_mean` (เฉลี่ยความน่าจะเป็นจริง)
+`esm_vote` (ESM-2 ภายใต้กติกาเดียวกับ PLASMe) — เพื่อตีราคากติกาการรวมแยกจาก
+threshold (`best_threshold()`) แยกจากข้อมูล (AUPRC/AUROC ระดับ replicon) ·
+ส่วนสุดท้ายนับพลาสมิด ≥3 ชิ้นที่ถูกเรียกผิด **ทั้งเส้น** ซึ่งเป็นลายเซ็นของ
+ความผิดพลาดที่สหสัมพันธ์กันภายใน replicon · พิมพ์อย่างเดียว ไม่เขียนไฟล์
+**ต้องระวัง** `BASE_RESULTS` `ESM_RESULTS` `ESM_CACHE` default เป็น v3 ทั้งหมดและ
+**ต้องขยับพร้อมกัน** เหมือน `gc_signal.py` · `ESM_ARRAY` default เป็น
+`esm2_gc_ori_balanced_ensemble_best_test.npy` ซึ่งได้ fragment MCC 0.6783 /
+replicon 0.9335 **ไม่ใช่** แถวพาดหัวในรายงานที่เป็น regime `full` (0.6817 /
+0.9347) ถ้าจะอ้างตัวเลขให้ตรงรายงานต้อง override · `mcc@oracle` จูนบน split
+เดียวกับที่รายงาน เป็นเพดาน ไม่ใช่จุดทำงาน · ไม่รองรับ split ที่ยังไม่มี
+`predictions_plasme_<split>.csv` ซึ่งตอนนี้มีแค่ test
+**แก้ล่าสุด** `(pending)` 2026-12-30 — สร้างใหม่เพื่อตอบคำถามที่ค้างใน WORKLOG
+ว่าทำไมสองระดับให้อันดับตรงข้ามกัน
