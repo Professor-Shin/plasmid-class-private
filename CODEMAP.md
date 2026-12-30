@@ -692,7 +692,7 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 v1 เสมอโดยไม่มีอะไรบอก — ตอนนี้ส่ง `--dataset "$DATASET_DIR"` แล้ว · `dataset_stats.py`
 ยังมี `DEFAULT_DATASET = dataset_mixed` อยู่ ใครเรียกตรง ๆ โดยไม่ส่ง flag ยังได้ v1
 **แก้ล่าสุด** `05b601e` 2026-12-25 — เปลี่ยน default ทุกตัวเป็น v3 และส่ง --dataset ·
-`(uncommitted)` 2026-12-30 — ส่ง `DATASET_DIR` กับ `REPLICONS_CSV` ให้ `gc_signal.py` ด้วย
+`93ce29c` 2026-12-30 — ส่ง `DATASET_DIR` กับ `REPLICONS_CSV` ให้ `gc_signal.py` ด้วย
 เพราะสองตัวนี้เคยฮาร์ดโค้ดเป็น v1 และไม่มีอะไรส่งให้มัน
 
 ### `server/submit_all.sh`
@@ -1241,7 +1241,7 @@ threshold ที่รายงานเป็น **oracle ปรับบน te
 จึงจับคู่สำเร็จแม้ชี้คนละชุด **ไม่มี error** · `OUT` ไม่มี suffix จึงทับผลเดิม ·
 โมเดลที่เหลือ <30 fragment ยังถูกข้าม แต่ถ้าถูกข้าม**ทุกตัว**ตอนนี้ `sys.exit`
 พร้อมพิมพ์ห้าพาธออกมา ไม่ใช่เขียนไฟล์ว่างแล้วจบปกติเหมือนเดิม
-**แก้ล่าสุด** `f7a3b4e` 2026-10-28 · `(uncommitted)` 2026-12-30 — เปิด env override
+**แก้ล่าสุด** `f7a3b4e` 2026-10-28 · `93ce29c` 2026-12-30 — เปิด env override
 ให้ `DATASET`/`REPLICONS` ย้าย default ทุกตัวเป็น v3 และ fail ดังเมื่อไม่เหลือโมเดล
 
 ### `analysis/run_provenance.py` · `analysis/dump_tables.py`
@@ -1258,7 +1258,7 @@ v1/v2 แม้ตั้ง env แล้ว · จำนวน amino acid เ�
 จะผิดโดยที่ตารางด้านบนถูก**
 · `dump_tables.py` เคย**ล้มทั้งรายงาน**เมื่อ `gc_signal_recall_by_gap.csv` ว่าง
 (pandas โยน `EmptyDataError` ไม่ได้คืน frame ว่าง) ตอนนี้ดักแล้วพิมพ์หมายเหตุแทน
-**แก้ล่าสุด** `aba11ed` 2026-11-02 · `48fc267` 2026-11-04 · `(uncommitted)` 2026-12-30 —
+**แก้ล่าสุด** `aba11ed` 2026-11-02 · `48fc267` 2026-11-04 · `93ce29c` 2026-12-30 —
 ดัก CSV ว่างใน `dump_tables.py`
 
 ### `analysis/hybrid_blastn_esm.py`
