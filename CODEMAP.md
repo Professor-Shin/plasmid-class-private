@@ -684,14 +684,16 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
 **ทำงานยังไง** `analysis/dataset_stats.py` → `analysis/gc_signal.py` (ข้ามได้) →
 `analysis/dump_tables.py | tee server/logs/report_<วันที่>.md` · env `DATASET_DIR`
-`ESM_RESULTS` `ESM_CACHE` `BASE_RESULTS`
+`ESM_RESULTS` `ESM_CACHE` `BASE_RESULTS` `REPLICONS_CSV`
 **Slurm** cpu / cpu40h / 4 cpu / 16G / 02:00:00
 **ต้องระวัง** **default ทั้งสี่เป็น v3 แล้ว** (`dataset_v3` `results_v3` `cache_v3`
 `results_v3`) ตั้งใหม่ได้ทุกตัวถ้าจะทำรายงานของรุ่นเก่า · ก่อน 2026-12-25 default เป็น v1
 และ `dataset_stats.py` ถูกเรียก**โดยไม่ส่ง `--dataset`** เลย ส่วน dataset ของรายงานจึงเป็น
 v1 เสมอโดยไม่มีอะไรบอก — ตอนนี้ส่ง `--dataset "$DATASET_DIR"` แล้ว · `dataset_stats.py`
 ยังมี `DEFAULT_DATASET = dataset_mixed` อยู่ ใครเรียกตรง ๆ โดยไม่ส่ง flag ยังได้ v1
-**แก้ล่าสุด** `05b601e` 2026-12-25 — เปลี่ยน default ทุกตัวเป็น v3 และส่ง --dataset
+**แก้ล่าสุด** `05b601e` 2026-12-25 — เปลี่ยน default ทุกตัวเป็น v3 และส่ง --dataset ·
+`(uncommitted)` 2026-12-30 — ส่ง `DATASET_DIR` กับ `REPLICONS_CSV` ให้ `gc_signal.py` ด้วย
+เพราะสองตัวนี้เคยฮาร์ดโค้ดเป็น v1 และไม่มีอะไรส่งให้มัน
 
 ### `server/submit_all.sh`
 **ทำอะไร** submit ทั้ง pipeline ของ v1 พร้อม dependency
@@ -1233,12 +1235,14 @@ threshold ที่รายงานเป็น **oracle ปรับบน te
 ### `analysis/gc_signal.py`
 **ทำอะไร** วัดว่า recall ของ plasmid fragment ขึ้นกับความต่างของ GC ระหว่าง plasmid
 กับโครโมโซมโฮสต์หรือไม่
-**ต้องระวัง** **`DATASET` และ `REPLICONS` ฮาร์ดโค้ดเป็น v1 ไม่มี env override**
-ส่วน `BASE_RESULTS`/`ESM_RESULTS`/`ESM_CACHE` override ได้ ถ้าชี้ผล v2 แต่ `test.csv`
-ยังเป็น v1: baseline ถูกข้ามเพราะจำนวนแถวไม่ตรง **แต่ ESM จับคู่ด้วย `fragment_id`
-แบบ inner merge และ ID เป็นเลขลำดับที่ไม่คงที่ข้ามเวอร์ชัน จึงอาจจับคู่ผิดตัวโดยไม่เตือน** ·
-`OUT` ไม่มี suffix จึงทับผลเดิม · โมเดลที่มี <30 fragment ถูกข้ามเงียบ ๆ
-**แก้ล่าสุด** `f7a3b4e` 2026-10-28
+**ต้องระวัง** **ห้าพาธต้องเป็นชุดเดียวกันเสมอ** — `DATASET_DIR` `REPLICONS_CSV`
+`BASE_RESULTS` `ESM_RESULTS` `ESM_CACHE` ตอนนี้ override ได้ครบและ default เป็น v3
+ทั้งหมด · ที่ต้องระวังคือ `fragment_id` เป็นเลขลำดับที่ใช้ซ้ำข้ามเวอร์ชัน การ merge
+จึงจับคู่สำเร็จแม้ชี้คนละชุด **ไม่มี error** · `OUT` ไม่มี suffix จึงทับผลเดิม ·
+โมเดลที่เหลือ <30 fragment ยังถูกข้าม แต่ถ้าถูกข้าม**ทุกตัว**ตอนนี้ `sys.exit`
+พร้อมพิมพ์ห้าพาธออกมา ไม่ใช่เขียนไฟล์ว่างแล้วจบปกติเหมือนเดิม
+**แก้ล่าสุด** `f7a3b4e` 2026-10-28 · `(uncommitted)` 2026-12-30 — เปิด env override
+ให้ `DATASET`/`REPLICONS` ย้าย default ทุกตัวเป็น v3 และ fail ดังเมื่อไม่เหลือโมเดล
 
 ### `analysis/run_provenance.py` · `analysis/dump_tables.py`
 **ทำอะไร** `run_provenance.py` สรุปว่ามีข้อมูลผ่านการรันกี่ record และใช้ทรัพยากร
@@ -1252,7 +1256,10 @@ v1/v2 แม้ตั้ง env แล้ว · จำนวน amino acid เ�
 มีตัวเลขของ v1 ฝังอยู่** ("16,944 test fragments", "1 plasmid in 40",
 "173 of the 381 plasmid replicons", "40:1") ใช้พิมพ์ผลของชุดอื่นแล้ว **ตัวเลขเหล่านี้
 จะผิดโดยที่ตารางด้านบนถูก**
-**แก้ล่าสุด** `aba11ed` 2026-11-02 · `48fc267` 2026-11-04
+· `dump_tables.py` เคย**ล้มทั้งรายงาน**เมื่อ `gc_signal_recall_by_gap.csv` ว่าง
+(pandas โยน `EmptyDataError` ไม่ได้คืน frame ว่าง) ตอนนี้ดักแล้วพิมพ์หมายเหตุแทน
+**แก้ล่าสุด** `aba11ed` 2026-11-02 · `48fc267` 2026-11-04 · `(uncommitted)` 2026-12-30 —
+ดัก CSV ว่างใน `dump_tables.py`
 
 ### `analysis/hybrid_blastn_esm.py`
 **ทำอะไร** จูนเกณฑ์ (identity, coverage) ของไปป์ไลน์ลูกผสม BLASTn-ทางลัด +

@@ -502,8 +502,20 @@ if __name__ == "__main__":
                          "p": e["spearman_gap_vs_proba"]["p"],
                          "rho(gap, correct)": e["spearman_gap_vs_correct"]["rho"]})
         print(md(pd.DataFrame(rows)))
+    df = None
     if p := maybe(ANA / "gc_signal_recall_by_gap.csv"):
-        df = pd.read_csv(p)
+        # gc_signal.py writes this file even when it kept no model, and pandas
+        # raises EmptyDataError on a header-less file rather than returning an
+        # empty frame - which is how one bad analysis took down the whole report
+        # on 2026-12-30, after every table above it had already printed.
+        try:
+            df = pd.read_csv(p)
+        except pd.errors.EmptyDataError:
+            print("\n_(gc_signal_recall_by_gap.csv is empty: gc_signal.py kept no "
+                  "model. Check that its dataset and its result paths name the "
+                  "same version.)_")
+            df = None
+    if df is not None:
         print()
         print(to_md(df.pivot(index="gc_gap_bin", columns="model",
                             values="recall").rename_axis("gc_gap_bin"), "%.3f", index=True))

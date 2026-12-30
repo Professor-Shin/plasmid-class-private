@@ -55,8 +55,14 @@ ESM_RES_DIR="${ESM_RESULTS:-results_v3}"
 ESM_CACHE_DIR="${ESM_CACHE:-cache_v3}"
 if [[ -f "$PROJECT/esm2-attention/$ESM_RES_DIR/esm2_variants.json" ]]; then
   echo "    reading esm2-attention/$ESM_RES_DIR and $ESM_CACHE_DIR"
+  # DATASET_DIR and REPLICONS_CSV matter as much as the three result paths:
+  # gc_signal.py merges on fragment_id, which is a sequence number reused across
+  # dataset versions, so pointing it at v3 results and v1 fragments pairs rows
+  # that have nothing to do with each other and reports it as a thin result.
   BASE_RESULTS="${BASE_RESULTS:-results_v3}" \
   ESM_RESULTS="$ESM_RES_DIR" ESM_CACHE="$ESM_CACHE_DIR" \
+  DATASET_DIR="$DATASET_DIR" \
+  REPLICONS_CSV="${REPLICONS_CSV:-$PROJECT/dataset pipeline1/data/metadata_v3/replicons.csv}" \
     srun python -u analysis/gc_signal.py || echo "    (gc_signal.py failed; non-fatal)"
 else
   echo "    SKIPPED: no esm2-attention/$ESM_RES_DIR/esm2_variants.json yet."

@@ -28,14 +28,24 @@ import pandas as pd
 from scipy import stats
 
 ROOT = Path(__file__).resolve().parent.parent
-DATASET = ROOT / "dataset pipeline1" / "data" / "dataset_mixed"
-REPLICONS = ROOT / "dataset pipeline1" / "data" / "metadata" / "replicons.csv"
-# Which run to analyse. The server writes results_server/cache_server while the
-# laptop wrote results_mixed/cache_mixed, and reading one while the rest of the
-# report shows the other is how a figure ends up describing the wrong run.
-BASELINE_RESULTS = ROOT / "baseline" / os.environ.get("BASE_RESULTS", "results_mixed")
-ESM_RESULTS = ROOT / "esm2-attention" / os.environ.get("ESM_RESULTS", "results_mixed")
-ESM_CACHE = ROOT / "esm2-attention" / os.environ.get("ESM_CACHE", "cache_mixed")
+
+# EVERY default below names v3, and they have to move together. Until
+# 2026-12-30 DATASET and REPLICONS were hardcoded to v1 with no override while
+# the three result paths defaulted to the laptop's v1 runs but WERE overridable,
+# so `ESM_RESULTS=results_v3 python gc_signal.py` read v3 probabilities against
+# v1's test.csv. That does not fail: fragment_id is a sequence number that is
+# reused across dataset versions, so the inner merge below pairs a v3
+# probability with whatever v1 fragment happens to carry the same number. The
+# 2026-12-30 report run is what exposed it - 416 "test plasmid fragments" where
+# v3 has 13,786, and every model dropped for having fewer than 30 rows left.
+DATASET = Path(os.environ.get("DATASET_DIR",
+                              ROOT / "dataset pipeline1" / "data" / "dataset_v3"))
+REPLICONS = Path(os.environ.get(
+    "REPLICONS_CSV",
+    ROOT / "dataset pipeline1" / "data" / "metadata_v3" / "replicons.csv"))
+BASELINE_RESULTS = ROOT / "baseline" / os.environ.get("BASE_RESULTS", "results_v3")
+ESM_RESULTS = ROOT / "esm2-attention" / os.environ.get("ESM_RESULTS", "results_v3")
+ESM_CACHE = ROOT / "esm2-attention" / os.environ.get("ESM_CACHE", "cache_v3")
 OUT = ROOT / "analysis" / "results"
 
 GAP_BINS = [0.0, 0.01, 0.02, 0.03, 0.05, 0.08, 1.0]
@@ -149,6 +159,21 @@ def main():
     (OUT / "gc_signal.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     pd.DataFrame(rows).to_csv(OUT / "gc_signal_recall_by_gap.csv", index=False)
     print(f"\nwrote {OUT / 'gc_signal.json'}")
+
+    # Writing an empty payload is how the v1/v3 mix-up stayed invisible: the two
+    # files were produced, the report printed a header, and the only symptom was
+    # a reader downstream choking on a CSV with no columns. Say it instead.
+    if not payload["models"]:
+        sys.exit(f"FATAL: {len(preds)} prediction set(s) were found but none kept "
+                 f"30 plasmid fragments after merging on fragment_id and dropping "
+                 f"rows with no host chromosome.\n"
+                 f"       dataset   {DATASET}\n"
+                 f"       replicons {REPLICONS}\n"
+                 f"       baseline  {BASELINE_RESULTS}\n"
+                 f"       esm       {ESM_RESULTS} / {ESM_CACHE}\n"
+                 f"       These must all name the SAME dataset version. "
+                 f"fragment_id is reused across versions, so a mismatch merges "
+                 f"silently instead of raising.")
 
 
 if __name__ == "__main__":
