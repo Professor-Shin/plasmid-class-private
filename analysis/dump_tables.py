@@ -435,6 +435,87 @@ if __name__ == "__main__":
               "`mcc_three_vote` is the paper's majority vote over the three seeds, "
               "which is not the same as thresholding their mean.")
 
+    section("PlasClass and PlasFlow, re-implemented on mixed lengths (test)")
+    # These two arrive as one JSON per regime rather than a CSV, because they
+    # were run by 19b_mixed_baselines.sh rather than by the Zou driver.
+    rows, notes = [], []
+    for name, label in [("plasclass_mixed_balanced", "plasclass"),
+                        ("plasflow_mixed_balanced", "plasflow"),
+                        ("plasflow_mixed_full", "plasflow")]:
+        f = BASE / f"{name}.json"
+        if not f.exists():
+            continue
+        js = json.loads(f.read_text())
+        ens, tun = js["ensemble"]["test"], js["ensemble"]["test_tuned_threshold"]
+        rep = js["ensemble"]["test_replicon_level"]
+        rows.append({"model": label, "regime": js["regime"],
+                     "n_train": js["n_train_fragments"],
+                     "mcc": ens["mcc"], "f1": ens["f1"],
+                     "precision": ens["precision"], "recall": ens["recall"],
+                     "specificity": ens["specificity"], "auprc": ens["auprc"],
+                     "auroc": ens["auroc"], "mcc_tuned": tun["mcc"],
+                     "tuned_threshold": tun["threshold"],
+                     "replicon_mcc": rep["mcc"],
+                     "train_seconds": js["total_seconds"]})
+        if js.get("length_bins") == "pooled":
+            notes.append(js["length_bins_note"])
+        it = js.get("per_model", {}).get("logreg", {}).get("n_iter")
+        if it is not None:
+            notes.append(f"PlasClass's lbfgs reported n_iter={it}. If that equals "
+                         f"max_iter in the config it stopped on the iteration cap, "
+                         f"not on convergence, and its MCC is a floor.")
+    if rows:
+        print(md(pd.DataFrame(rows)))
+        # The vote is the published prediction, but a reader comparing k by k is
+        # asking whether the ensemble earns its keep, so give them both.
+        per_k = []
+        for name in ("plasflow_mixed_balanced", "plasflow_mixed_full"):
+            f = BASE / f"{name}.json"
+            if not f.exists():
+                continue
+            js = json.loads(f.read_text())
+            for k, e in js["per_model"].items():
+                per_k.append({"regime": js["regime"], "k": k,
+                              "n_features": e["n_features"],
+                              "mcc": e["test"]["mcc"], "f1": e["test"]["f1"],
+                              "auprc": e["test"]["auprc"],
+                              "train_seconds": e["train_seconds"]})
+            v = js["ensemble"]["test"]
+            per_k.append({"regime": js["regime"], "k": "vote", "n_features": None,
+                          "mcc": v["mcc"], "f1": v["f1"], "auprc": v["auprc"],
+                          "train_seconds": js["total_seconds"]})
+        if per_k:
+            print("\n_PlasFlow per k, and the vote that is its actual output:_\n")
+            print(md(pd.DataFrame(per_k)))
+        for n in dict.fromkeys(notes):
+            print(f"\n{n}")
+    else:
+        print("_(missing: no plasclass_mixed_*/plasflow_mixed_* in "
+              f"{BASE.relative_to(ROOT)})_")
+
+    section("PlasmidHunter, Gaussian naive Bayes refitted on our training split")
+    if p := maybe(BASE / "plasmidhunter_refit.json"):
+        js = json.loads(p.read_text())
+        rows = []
+        for split, e in js["splits"].items():
+            for level in ("fragment", "replicon"):
+                m = e[level]
+                rows.append({"split": split, "level": level, "n": m["n"],
+                             "mcc": m["mcc"], "f1": m["f1"],
+                             "precision": m["precision"], "recall": m["recall"],
+                             "specificity": m["specificity"],
+                             "auprc": m["auprc"], "auroc": m["auroc"]})
+        print(md(pd.DataFrame(rows)))
+        print(f"\nThe gene vocabulary and the Gaussian parameters are refitted on "
+              f"the training split: {js['n_features']:,} gene families against the "
+              f"released model's {js['n_features_released']:,}, from "
+              f"{js['n_train']} training fragments, var_smoothing epsilon "
+              f"{js['epsilon']:.3e}. The DIAMOND protein database is still the "
+              f"authors' - exactly as the PLASMe comparison keeps PLSDB - so this "
+              f"row answers \"what if its classifier had seen our data\", not "
+              f"\"what if the whole tool were rebuilt\". Compare it against the "
+              f"`plasmidhunter` rows in the published-tools table above.")
+
     section("What each baseline cost to run")
     if p := maybe(BASE / "tool_runtime.csv"):
         print(md(pd.read_csv(p), ["tool", "shards", "wall_hours_total",
