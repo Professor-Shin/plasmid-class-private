@@ -632,7 +632,7 @@ resumable ผ่าน cache `comp_kmer5_<split>.npy` / `comp_aux_<split>.npy` �
 และ PlasFlow 50,000 step × 3 โมเดลไม่เคยรันบนชุดความยาวผสม ชนกำแพงแล้วส่งซ้ำได้เลย
 เพราะทั้งสองเฟส resume ได้ · ต้องส่งด้วย `--account="$CUAIM_ACCOUNT"` ถ้าไม่ผ่าน
 `submit_all.sh`
-**แก้ล่าสุด** `0873a3f` 2026-12-30 — สร้างไฟล์
+**แก้ล่าสุด** `04bddcd` 2026-12-30 — สร้างไฟล์
 
 ### `server/20_esm_embed.sh`
 **ทำอะไร** สร้าง ESM-2 embedding ของทุก ORF ของทุก fragment ทีละ shard
