@@ -1314,6 +1314,23 @@ lookup O(1) กริด 31 × 19 × 201 × 201 จึงรันได้ · �
 เทียบได้แค่โมเดลต่อโมเดลภายในกลุ่มเดียวกัน
 **แก้ล่าสุด** `38cff85` 2026-12-30 — สร้างใหม่สำหรับ task 1 · เพิ่มการแยกกลุ่ม
 
+### `analysis/stack_esm_plasmidhunter.py`
+**ทำอะไร** ตรวจว่าการเอา ESM-2 มาซ้อนกับ PlasmidHunter ที่เทรนใหม่ คุ้มมั้ย โดยใช้
+array ความน่าจะเป็นที่มีอยู่แล้วทั้งบน validation และ test ไม่ต้องรันโมเดลใหม่เลย
+**ทำงานยังไง** `load()` อ่าน `dataset_v3/<split>.csv` เอา `fragment_id` มาคู่กับ
+`proba_plasmidhunter_refit_<split>.npy` (เรียงตามตารางชุดข้อมูล) และอ่าน cache
+เอา `fragment_id` มาคู่กับ `esm2_gc_ori_balanced_ensemble_best_<split>.npy`
+(เรียงตาม cache) แล้ว merge ด้วย fragment_id · นับว่าความผิดพลาดซ้อนทับกันแค่ไหน ·
+ซ้อนสามแบบ — เฉลี่ยเฉย ๆ / logreg บนความน่าจะเป็น / logreg บน logit —
+**fit บน validation แล้วยิง test ครั้งเดียว** · พิมพ์อย่างเดียว ไม่เขียนไฟล์
+**ต้องระวัง** **array สองชุดเรียงคนละแบบ** และไม่มีตัวไหนพก id มาด้วย ถ้าจับคู่ผิด
+จะไม่ error — `assert` ที่เทียบ label หลัง merge คือด่านเดียวที่จับได้ ·
+ความน่าจะเป็นของ PlasmidHunter อิ่มตัวที่ 0/1 (GaussianNB 1.3 ล้านฟีเจอร์)
+threshold ที่จูนได้จึงไปจบที่ 1.000 และ AUPRC ต่ำ (0.6541) ทั้งที่ MCC สูง
+อย่าเอา AUPRC ของมันไปเทียบกับตัวอื่นตรง ๆ · `logreg บน logit` ให้ coef ของ
+PlasmidHunter แค่ 0.089 เพราะ logit มันใหญ่มาก ไม่ได้แปลว่ามันไม่สำคัญ
+**แก้ล่าสุด** `(pending-stack)` 2026-12-31 — สร้างใหม่
+
 ### `analysis/replicon_vs_fragment.py`
 **ทำอะไร** หาสาเหตุว่าทำไมการจัดอันดับระดับ fragment กับระดับ replicon บน v3 test
 ถึงสลับกัน โดยเทียบ PLASMe `balance` กับ ESM-2+gc+ori แล้วแยกสามสาเหตุที่เป็นไปได้
