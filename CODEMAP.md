@@ -683,7 +683,7 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 `STOP_AFTER=1` หรือ `STOP_AFTER=2` จบงานหลังขั้นนั้น — `23b_plasme_pc_probe.sh`
 ใช้ `STOP_AFTER=2` เพื่อเอา `ref_protein.faa` โดยไม่ต้องจ่ายค่าขั้น 3
 **แก้ล่าสุด** `05b601e` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์ ·
-`80df2c6` 2026-12-31 — เพิ่ม `STOP_AFTER` · `f5dc9e9` 2026-12-31 — ลบ
+`80df2c6` 2026-12-31 — เพิ่ม `STOP_AFTER` · `4455553` 2026-12-31 — ลบ
 `--account=naruemon` ที่ทำให้ submit ไม่ผ่าน
 
 ### `server/23b_plasme_pc_probe.sh`
@@ -703,7 +703,7 @@ replicon เดียวกัน → `diamond makedb` + `diamond blastp` all-vs
 ลอก `build_pc_db()` ซึ่งใช้ `l[10]` = **คอลัมน์ 11 คือ e-value** ไม่ใช่ bitscore
 ถ้าโค้ดต้นทางเปลี่ยนต้องตามแก้ · `KS=` เปลี่ยนชุด subset ได้ · ตัวเลขที่ออกมาเป็น
 ข้อมูลดิบ **ไม่ใช่คำตอบ** ต้อง fit log(วินาที) กับ log(K) เอง
-**แก้ล่าสุด** `80df2c6` 2026-12-31 — สร้างใหม่ · `f5dc9e9` 2026-12-31 — ลบ
+**แก้ล่าสุด** `80df2c6` 2026-12-31 — สร้างใหม่ · `4455553` 2026-12-31 — ลบ
 `--account` ที่ลอกมาจาก `23_plasme_pc.sh`
 
 ### `server/30_report.sh`
