@@ -683,7 +683,13 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 `STOP_AFTER=1` หรือ `STOP_AFTER=2` จบงานหลังขั้นนั้น — `23b_plasme_pc_probe.sh`
 ใช้ `STOP_AFTER=2` เพื่อเอา `ref_protein.faa` โดยไม่ต้องจ่ายค่าขั้น 3 ·
 **`--mem` ต้องเป็น 128G ไม่ใช่ 64G** probe (job 444548) วัดว่า diamond all-vs-all
-บนโปรตีนจริง 1,647,578 ตัวจะใช้ RSS ราว 50 GB — 64G ที่เขียนไว้เดิมจะถูก OOM kill
+บนโปรตีนจริง 1,647,578 ตัวจะใช้ RSS ราว 50 GB — 64G ที่เขียนไว้เดิมจะถูก OOM kill ·
+**ขั้น 3 ยัด stub ของ `sklearn.metrics` เข้า `sys.modules` ก่อน import** เพราะ
+`train_pc_model.py` import sklearn ไว้บนหัวไฟล์สำหรับ `train()` แต่ `$ENV_PLASME`
+ไม่มี sklearn (job 444575 ตายใน 12 วินาทีเพราะเรื่องนี้) · `build_pc_db()` ใช้แค่
+`os` กับ `subprocess` · stub **raise ถ้าถูกเรียกจริง** ถ้าจะรัน `train()` ต้องลง
+sklearn จริงก่อน · หมายเหตุอีกข้อ: torch ใน `$ENV_PLASME` เป็น **2.5.1+cpu**
+ขั้น `train()` จะรันบน CPU ถ้าไม่เปลี่ยน
 **แก้ล่าสุด** `05b601e` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์ ·
 `80df2c6` 2026-12-31 — เพิ่ม `STOP_AFTER` · `4455553` 2026-12-31 — ลบ
 `--account=naruemon` ที่ทำให้ submit ไม่ผ่าน

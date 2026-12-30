@@ -105,7 +105,27 @@ else
   mkdir -p "$OUT/db"
   cd "$PLASME_DIR"
   "$PY" - "$OUT/ref_protein.faa" "$OUT/db" "$CPUS" <<'PY'
-import sys
+import sys, types
+
+# train_pc_model.py imports sklearn.metrics at the top of the file, for the
+# precision/recall line that train() prints - and $ENV_PLASME has no sklearn,
+# so the import alone killed job 444575 twelve seconds in. build_pc_db() itself
+# touches nothing but os and subprocess, so stand a stub in front of the import
+# rather than reshape an environment that PLASMe inference also runs in. The
+# stub RAISES if anything actually calls it, so a later step that really does
+# need sklearn cannot slide past this quietly.
+def _absent(*a, **k):
+    raise RuntimeError("sklearn is not installed in $ENV_PLASME; install it "
+                       "before running anything but build_pc_db()")
+
+_metrics = types.ModuleType("sklearn.metrics")
+_metrics.precision_score = _absent
+_metrics.recall_score = _absent
+_sklearn = types.ModuleType("sklearn")
+_sklearn.metrics = _metrics
+sys.modules.setdefault("sklearn", _sklearn)
+sys.modules.setdefault("sklearn.metrics", _metrics)
+
 sys.path.insert(0, ".")
 from train_pc_model import build_pc_db
 faa, db_dir, threads = sys.argv[1], sys.argv[2], int(sys.argv[3])
