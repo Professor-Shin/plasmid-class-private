@@ -614,7 +614,25 @@ resumable ผ่าน cache `comp_kmer5_<split>.npy` / `comp_aux_<split>.npy` �
 **ไม่รวม PlasFlow กับ PlasClass** สองตัวนั้นรันครั้งสุดท้ายบนชุด 5-kb เดิม
 (`baseline/results/`) ไม่เคยรันบนชุดความยาวผสม และ `prepare_features.py` ยังเข้ารหัส
 เป็น `(n_fragments, 5000)` อยู่ จะเอาขึ้น v3 ต้องตัดสินใจแยก
-**แก้ล่าสุด** `ab6924d` 2026-12-25 — สร้างไฟล์
+**แก้ล่าสุด** `ab6924d` 2026-12-25 — สร้างไฟล์ · ข้อความ "จะเอาขึ้น v3 ต้องตัดสินใจแยก"
+ยังถูก แต่การตัดสินใจนั้นเกิดแล้ว ดู `server/19b_mixed_baselines.sh`
+
+### `server/19b_mixed_baselines.sh`
+**ทำอะไร** รัน PlasClass กับ PlasFlow รุ่นความยาวผสมบนชุด v3 ทั้งนับ k-mer และเทรน
+**ทำงานยังไง** `cd baseline` → เช็ก train/val/test ครบใน `$DATASET_DIR` → สามเฟส:
+`run_plasclass_mixed.py --counts-only` (canonical k=3..7) → `run_plasflow_mixed.py
+--counts-only` (non-canonical k=5,6,7) → เทรนทั้งสองตัวจาก cache เดียวกัน →
+`ls` ผลใน `results_dir` ของ config
+**Slurm** cpu / cpu40h / 16 cpu / 96G / 2-00:00:00
+**ต้องระวัง** **สคริปต์ใหม่ 2026-12-30 ยังไม่เคยรัน** · แยกเฟสนับออกจากเฟสเทรน
+เพราะการนับคือส่วนที่อ่าน FASTA ครบ 7,777.6 Mbp และใช้ร่วมกันทั้งสองโมเดล
+งานที่ตายตอนเทรนจะได้ไม่ต้องนับใหม่ · cache เป็น uint32 หนาแน่น 32,456 คอลัมน์รวม
+= **45.8 GiB** สำหรับสาม split [ถอด: 32456 × 4 ไบต์ × 378,592] อย่าวาง `cache_dir`
+ไว้บนโควตา home · **2 วันเป็นค่าเดา** ไม่มีใครจับเวลา `count_kmers_one` บน 7.8 Gbp
+และ PlasFlow 50,000 step × 3 โมเดลไม่เคยรันบนชุดความยาวผสม ชนกำแพงแล้วส่งซ้ำได้เลย
+เพราะทั้งสองเฟส resume ได้ · ต้องส่งด้วย `--account="$CUAIM_ACCOUNT"` ถ้าไม่ผ่าน
+`submit_all.sh`
+**แก้ล่าสุด** `0873a3f` 2026-12-30 — สร้างไฟล์
 
 ### `server/20_esm_embed.sh`
 **ทำอะไร** สร้าง ESM-2 embedding ของทุก ORF ของทุก fragment ทีละ shard

@@ -2187,3 +2187,30 @@ zou 27.5 [วัด] · PlasmidHunter 517.8 [ถอด] · PLASMe ≥ 3,277 บ�
   แย่กว่า ESM-2 จูนเดี่ยวที่ 0.4204 (recall 0.1896) MCC รวมไม่ใช่ผลบวกของ MCC
   รายกลุ่ม ถ้า deployment สนใจกลุ่มนอกฐานเป็นพิเศษต้องจูนด้วย objective อื่น
 - ยังไม่ได้รัน PLASMe บน validation เพื่อให้มันได้จูนเหมือนกัน
+
+## 2026-12-30 · PlasmidHunter featurise ครบ train split
+
+**ทำอะไร** รัน `server/19_ph_features.sh` บน train split (job 444262, array 30 task ×
+777 shard) เพื่อเก็บโปรไฟล์ยีนที่ `17_plasmidhunter.sh` ทิ้งไป แล้วส่งต่อ validation
+(444367) กับ test (444368) อย่างละ 15 task
+
+**ผล**
+- 30/30 task COMPLETED · `processed.txt` รวม **257,267 บรรทัด ตรงกับจำนวน fragment
+  ของ train พอดี** ไม่ขาดไม่ซ้ำ · `dropped.txt` รวม 0 [วัด]
+- `hits.tsv.gz` รวม 255,000 บรรทัด → **2,267 fragment (0.88%) ไม่มียีนที่ DIAMOND
+  จับคู่ได้เลย** จะกลายเป็นเวกเตอร์ศูนย์ทั้งแถว [ถอด: 257,267 − 255,000]
+- ขนาดรวมบนดิสก์ 29 MB [วัด `du -sh`]
+- หนึ่ง task = 5:06 นาทีจริง / 51:21 CPU ที่ 13 คอร์ · **ทั้ง split ≈ 25.5 CPU-ชม.**
+  [ถอด: 51.35 CPU-นาที × 30] เทียบกับ 355 CPU-ชม. ถ้ายิงทีละ shard [ถอด จากฟิต
+  สองจุด 51.4 CPU-s ต่อ call + 0.29 CPU-s ต่อ contig] — **ถูกลง 13.9 เท่า**
+- MaxRSS 5.57 GB ต่อ task ที่ 777 shard [วัด sacct] ห่างจาก `--mem=64G` มาก
+
+**ทำไม** ต้องเก็บฟีเจอร์เองเพราะเครื่องมือที่เผยแพร่ลบ temp dir ทิ้ง เหลือแค่
+`predictions.tsv` จึง refit GaussianNB บน split ของเราไม่ได้ · ใช้ 30 task ไม่ใช่ 500
+เพราะ partition QoS `limit_job_cpu` ตั้ง MaxSubmitJobsPerUser=30 และ array element
+นับเป็น job หนึ่งตัว · validation กับ test แบ่ง 15+15 เพื่อส่งได้ในรอบเดียวโดยไม่ชนเพดาน
+
+**ค้าง**
+- ยังไม่ได้ fit GaussianNB (`tools-baseline/fit_plasmidhunter.py` เขียนเสร็จแล้ว
+  ตรวจรูปปิด sparse กับ `sklearn.GaussianNB` ต่างกัน 1.97e-14 รอฟีเจอร์ครบสาม split)
+- ยังไม่รู้ว่า 2,267 fragment ที่ไม่มียีนจะถูกทำนายเป็นอะไร — prior ล้วน
