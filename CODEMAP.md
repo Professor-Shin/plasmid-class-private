@@ -1259,7 +1259,9 @@ v1/v2 แม้ตั้ง env แล้ว · จำนวน amino acid เ�
 · `dump_tables.py` เคย**ล้มทั้งรายงาน**เมื่อ `gc_signal_recall_by_gap.csv` ว่าง
 (pandas โยน `EmptyDataError` ไม่ได้คืน frame ว่าง) ตอนนี้ดักแล้วพิมพ์หมายเหตุแทน
 **แก้ล่าสุด** `aba11ed` 2026-11-02 · `48fc267` 2026-11-04 · `93ce29c` 2026-12-30 —
-ดัก CSV ว่างใน `dump_tables.py`
+ดัก CSV ว่างใน `dump_tables.py` · `6244c31` 2026-12-30 — เพิ่มสามหัวข้อ
+(`plasclass_mixed_*` `plasflow_mixed_*` `plasmidhunter_refit`) ซึ่งอ่านจาก JSON
+ไม่ใช่ CSV เพราะ `19b_mixed_baselines.sh` กับ `fit_plasmidhunter.py` เขียน JSON อย่างเดียว
 
 ### `analysis/hybrid_blastn_esm.py`
 **ทำอะไร** จูนเกณฑ์ (identity, coverage) ของไปป์ไลน์ลูกผสม BLASTn-ทางลัด +
