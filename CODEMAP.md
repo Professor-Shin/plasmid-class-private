@@ -671,7 +671,9 @@ resume ได้ที่ระดับคู่ variant/regime (`results_dir/p
 train split ของเราเท่านั้น (กันการรั่วจาก PLSDB)
 **ทำงานยังไง** 3 ขั้น แต่ละขั้นข้ามถ้ามีผลแล้ว: `make_ref_proteins.py` →
 prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
-**Slurm** cpu / cpu40h / **account=naruemon (ฮาร์ดโค้ด)** / 16 cpu / 64G / 08:00:00
+**Slurm** cpu / cpu40h / 16 cpu / 64G / 08:00:00 — **ไม่มี `--account`** ชื่อบัญชีจริง
+คือ `g_naruemon` ไม่ใช่ `naruemon` ที่เคยฮาร์ดโค้ดไว้ ซึ่งทำให้ `sbatch` ถูกปฏิเสธด้วย
+`Invalid account or account/partition combination` ตั้งแต่ submit
 **ต้องระวัง** `#!/bin/bash` ไม่ใช่ `-l` และต้องมี `PROJECT` ใน environment ก่อน submit ·
 ไม่เรียก `cuaim_modules` · **ต้องลง `mcl`/`mcxload` ใน `$ENV_PLASME` เอง** ·
 `META` default เป็น `data/metadata_v3/replicons_split_v3.csv` และ **ตรวจว่าไฟล์มีจริง
@@ -681,7 +683,8 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 `STOP_AFTER=1` หรือ `STOP_AFTER=2` จบงานหลังขั้นนั้น — `23b_plasme_pc_probe.sh`
 ใช้ `STOP_AFTER=2` เพื่อเอา `ref_protein.faa` โดยไม่ต้องจ่ายค่าขั้น 3
 **แก้ล่าสุด** `05b601e` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์ ·
-`80df2c6` 2026-12-31 — เพิ่ม `STOP_AFTER`
+`80df2c6` 2026-12-31 — เพิ่ม `STOP_AFTER` · `f5dc9e9` 2026-12-31 — ลบ
+`--account=naruemon` ที่ทำให้ submit ไม่ผ่าน
 
 ### `server/23b_plasme_pc_probe.sh`
 **ทำอะไร** วัดราคาของขั้น `build_pc_db()` ซึ่งเป็นขั้นเดียวในการ retrain PLASMe
@@ -694,12 +697,14 @@ replicon เดียวกัน → `diamond makedb` + `diamond blastp` all-vs
 เดียวกับ `build_pc_db()` (`-f 6 --sensitive`) วัดด้วย `/usr/bin/time -v` →
 `mcxload` + `mcl -I 2.0` บน K ใหญ่สุด · เขียน `pc/probe/summary.tsv` ต่อท้าย
 ทีละแถวที่วัดเสร็จ
-**Slurm** cpu / cpu40h / **account=naruemon (ฮาร์ดโค้ด)** / 16 cpu / 128G / 2-00:00:00
+**Slurm** cpu / cpu40h / 16 cpu / 128G / 2-00:00:00 — ไม่มี `--account` ตามสคริปต์
+ตัวอื่นที่ submit ผ่าน
 **ต้องระวับ** resume ได้ — K ไหนมี `hits_<K>.tsv` แล้วข้าม · `awk '$1!=$2 {print $1, $2, $11}'`
 ลอก `build_pc_db()` ซึ่งใช้ `l[10]` = **คอลัมน์ 11 คือ e-value** ไม่ใช่ bitscore
 ถ้าโค้ดต้นทางเปลี่ยนต้องตามแก้ · `KS=` เปลี่ยนชุด subset ได้ · ตัวเลขที่ออกมาเป็น
 ข้อมูลดิบ **ไม่ใช่คำตอบ** ต้อง fit log(วินาที) กับ log(K) เอง
-**แก้ล่าสุด** `80df2c6` 2026-12-31 — สร้างใหม่
+**แก้ล่าสุด** `80df2c6` 2026-12-31 — สร้างใหม่ · `f5dc9e9` 2026-12-31 — ลบ
+`--account` ที่ลอกมาจาก `23_plasme_pc.sh`
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2

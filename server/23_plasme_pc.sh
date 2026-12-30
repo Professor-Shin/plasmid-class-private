@@ -1,6 +1,5 @@
 #!/bin/bash
 #SBATCH --job-name=plasme_pc
-#SBATCH --account=naruemon
 #SBATCH --qos=cpu40h
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=16
