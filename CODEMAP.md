@@ -671,7 +671,7 @@ resume ได้ที่ระดับคู่ variant/regime (`results_dir/p
 train split ของเราเท่านั้น (กันการรั่วจาก PLSDB)
 **ทำงานยังไง** 3 ขั้น แต่ละขั้นข้ามถ้ามีผลแล้ว: `make_ref_proteins.py` →
 prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
-**Slurm** cpu / cpu40h / 16 cpu / 64G / 08:00:00 — **ไม่มี `--account`** ชื่อบัญชีจริง
+**Slurm** cpu / cpu40h / 16 cpu / **128G** / 08:00:00 — **ไม่มี `--account`** ชื่อบัญชีจริง
 คือ `g_naruemon` ไม่ใช่ `naruemon` ที่เคยฮาร์ดโค้ดไว้ ซึ่งทำให้ `sbatch` ถูกปฏิเสธด้วย
 `Invalid account or account/partition combination` ตั้งแต่ submit
 **ต้องระวัง** `#!/bin/bash` ไม่ใช่ `-l` และต้องมี `PROJECT` ใน environment ก่อน submit ·
@@ -681,7 +681,9 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 คลังจาก train split ของ v2 เงียบ ๆ เพราะไฟล์นั้นยังอยู่) · ข้ามขั้น 1 ถ้ามี
 `ref_*.fna` อยู่แล้วแม้ train split จะเปลี่ยน ต้องลบ `pc/` เอง
 `STOP_AFTER=1` หรือ `STOP_AFTER=2` จบงานหลังขั้นนั้น — `23b_plasme_pc_probe.sh`
-ใช้ `STOP_AFTER=2` เพื่อเอา `ref_protein.faa` โดยไม่ต้องจ่ายค่าขั้น 3
+ใช้ `STOP_AFTER=2` เพื่อเอา `ref_protein.faa` โดยไม่ต้องจ่ายค่าขั้น 3 ·
+**`--mem` ต้องเป็น 128G ไม่ใช่ 64G** probe (job 444548) วัดว่า diamond all-vs-all
+บนโปรตีนจริง 1,647,578 ตัวจะใช้ RSS ราว 50 GB — 64G ที่เขียนไว้เดิมจะถูก OOM kill
 **แก้ล่าสุด** `05b601e` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์ ·
 `80df2c6` 2026-12-31 — เพิ่ม `STOP_AFTER` · `4455553` 2026-12-31 — ลบ
 `--account=naruemon` ที่ทำให้ submit ไม่ผ่าน

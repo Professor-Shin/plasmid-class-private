@@ -3,7 +3,7 @@
 #SBATCH --qos=cpu40h
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
+#SBATCH --mem=128G
 #SBATCH --time=08:00:00
 #SBATCH --output=%x-%j.out
 #SBATCH --error=%x-%j.out
@@ -27,6 +27,14 @@
 # STOP_AFTER=1 or STOP_AFTER=2 ends the run after that stage. 23b_plasme_pc_probe.sh
 # uses STOP_AFTER=2 to get ref_protein.faa without paying for stage 3, whose
 # cost is the thing it is measuring.
+#
+# What that probe measured (job 444548, 2026-12-31), on the real reference of
+# 1,647,578 proteins: diamond blastp all-vs-all scales as K^1.38 in time and
+# K^1.31 in memory, which puts the full run near 30 min wall on 16 threads and
+# near 50 GB peak RSS. The --mem above is 128G because of that 50 GB, not
+# because anything needs it - 64G, what this script asked for until then, would
+# have been OOM-killed. mcl is the cheap half: ~4 min and ~4 GB on the ~37M
+# edges diamond is expected to emit.
 
 set -euo pipefail
 
