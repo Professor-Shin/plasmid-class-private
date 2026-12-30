@@ -475,13 +475,15 @@ if __name__ == "__main__":
                 continue
             js = json.loads(f.read_text())
             for k, e in js["per_model"].items():
+                # Written as text, so the "-" of the vote row below cannot turn
+                # the whole column into floats.
                 per_k.append({"regime": js["regime"], "k": k,
-                              "n_features": e["n_features"],
+                              "n_features": f"{e['n_features']:,}",
                               "mcc": e["test"]["mcc"], "f1": e["test"]["f1"],
                               "auprc": e["test"]["auprc"],
                               "train_seconds": e["train_seconds"]})
             v = js["ensemble"]["test"]
-            per_k.append({"regime": js["regime"], "k": "vote", "n_features": None,
+            per_k.append({"regime": js["regime"], "k": "vote", "n_features": "-",
                           "mcc": v["mcc"], "f1": v["f1"], "auprc": v["auprc"],
                           "train_seconds": js["total_seconds"]})
         if per_k:
@@ -509,7 +511,8 @@ if __name__ == "__main__":
         print(f"\nThe gene vocabulary and the Gaussian parameters are refitted on "
               f"the training split: {js['n_features']:,} gene families against the "
               f"released model's {js['n_features_released']:,}, from "
-              f"{js['n_train']} training fragments, var_smoothing epsilon "
+              f"{' and '.join(format(n, ',') for n in js['n_train'])} training "
+              f"fragments per class, var_smoothing epsilon "
               f"{js['epsilon']:.3e}. The DIAMOND protein database is still the "
               f"authors' - exactly as the PLASMe comparison keeps PLSDB - so this "
               f"row answers \"what if its classifier had seen our data\", not "
