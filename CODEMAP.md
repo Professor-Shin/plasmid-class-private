@@ -678,7 +678,28 @@ prodigal ขนานบน chunk → `build_pc_db()` (diamond + mcl)
 ก่อนเริ่ม** ถ้าจะใช้ชุดอื่นสั่ง `META=<path>` (ก่อน 2026-12-25 ฮาร์ดโค้ด v2 ไว้ ซึ่งจะสร้าง
 คลังจาก train split ของ v2 เงียบ ๆ เพราะไฟล์นั้นยังอยู่) · ข้ามขั้น 1 ถ้ามี
 `ref_*.fna` อยู่แล้วแม้ train split จะเปลี่ยน ต้องลบ `pc/` เอง
-**แก้ล่าสุด** `05b601e` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์
+`STOP_AFTER=1` หรือ `STOP_AFTER=2` จบงานหลังขั้นนั้น — `23b_plasme_pc_probe.sh`
+ใช้ `STOP_AFTER=2` เพื่อเอา `ref_protein.faa` โดยไม่ต้องจ่ายค่าขั้น 3
+**แก้ล่าสุด** `05b601e` 2026-12-25 — ชี้ตาราง split ไปที่ v3 และ fail เร็วถ้าไม่มีไฟล์ ·
+`(pending-probe)` 2026-12-31 — เพิ่ม `STOP_AFTER`
+
+### `server/23b_plasme_pc_probe.sh`
+**ทำอะไร** วัดราคาของขั้น `build_pc_db()` ซึ่งเป็นขั้นเดียวในการ retrain PLASMe
+ที่ยังไม่เคยรู้ทั้งเวลาและหน่วยความจำ โดยวัดบน subset แล้ว extrapolate แทนที่จะ
+ส่งงานเต็มไปแบบไม่รู้อะไรเลย
+**ทำงานยังไง** เรียก `STOP_AFTER=2 bash 23_plasme_pc.sh` ให้ได้ `ref_protein.faa`
+(ผลจริง ไม่ใช่ของชั่วคราว รันเต็มทีหลังจะข้ามขั้นนี้) → ตัด subset 50k/100k/200k/400k
+โปรตีนด้วย **awk แบบ stride** ไม่ใช่เอาหัวไฟล์ เพราะโปรตีนที่อยู่ติดกันมาจาก
+replicon เดียวกัน → `diamond makedb` + `diamond blastp` all-vs-all ด้วย flag
+เดียวกับ `build_pc_db()` (`-f 6 --sensitive`) วัดด้วย `/usr/bin/time -v` →
+`mcxload` + `mcl -I 2.0` บน K ใหญ่สุด · เขียน `pc/probe/summary.tsv` ต่อท้าย
+ทีละแถวที่วัดเสร็จ
+**Slurm** cpu / cpu40h / **account=naruemon (ฮาร์ดโค้ด)** / 16 cpu / 128G / 2-00:00:00
+**ต้องระวับ** resume ได้ — K ไหนมี `hits_<K>.tsv` แล้วข้าม · `awk '$1!=$2 {print $1, $2, $11}'`
+ลอก `build_pc_db()` ซึ่งใช้ `l[10]` = **คอลัมน์ 11 คือ e-value** ไม่ใช่ bitscore
+ถ้าโค้ดต้นทางเปลี่ยนต้องตามแก้ · `KS=` เปลี่ยนชุด subset ได้ · ตัวเลขที่ออกมาเป็น
+ข้อมูลดิบ **ไม่ใช่คำตอบ** ต้อง fit log(วินาที) กับ log(K) เอง
+**แก้ล่าสุด** `(pending-probe)` 2026-12-31 — สร้างใหม่
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2

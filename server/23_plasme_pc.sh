@@ -20,9 +20,14 @@
 # Stage 3 calls build_pc_db() out of $PLASME_DIR/train_pc_model.py rather than
 # reimplementing diamond+mcl, so the clustering is theirs, not ours.
 #
-# NOTE: mcl is NOT in $ENV_PLASME. Install it there before the first run:
+# NOTE: mcl and mcxload come from bioconda and are NOT in $ENV_PLASME by
+# default. Install them before the first run:
 #   conda install -p "$ENV_PLASME" -c bioconda mcl   # ships mcl and mcxload
 # (do NOT run conda clean - ~/.conda/pkgs is shared with other users)
+#
+# STOP_AFTER=1 or STOP_AFTER=2 ends the run after that stage. 23b_plasme_pc_probe.sh
+# uses STOP_AFTER=2 to get ref_protein.faa without paying for stage 3, whose
+# cost is the thing it is measuring.
 
 set -euo pipefail
 
@@ -65,6 +70,11 @@ else
       --fasta-root "$FASTA_ROOT" --out-dir "$OUT" --chunks "$CPUS"
 fi
 
+if [[ "${STOP_AFTER:-}" == "1" ]]; then
+  echo "=== STOP_AFTER=1 — หยุดหลังแตก chunk ตามที่สั่ง"
+  exit 0
+fi
+
 echo "=== 2/3  prodigal -p meta over the chunks ($CPUS in parallel)"
 if [[ -s "$OUT/ref_protein.faa" ]]; then
   echo "    SKIP  ref_protein.faa exists ($(grep -c '^>' "$OUT/ref_protein.faa") proteins)"
@@ -73,6 +83,12 @@ else
       prodigal -m -p meta -q -i {} -a {}.faa -o /dev/null
   cat "$OUT"/ref_*.fna.faa > "$OUT/ref_protein.faa"
   echo "    $(grep -c '^>' "$OUT/ref_protein.faa") proteins"
+fi
+
+if [[ "${STOP_AFTER:-}" == "2" ]]; then
+  echo "=== STOP_AFTER=2 — หยุดก่อนขั้น build_pc_db() ตามที่สั่ง"
+  echo "    ref_protein.faa: $(grep -c '^>' "$OUT/ref_protein.faa") proteins"
+  exit 0
 fi
 
 echo "=== 3/3  build_pc_db(): diamond all-vs-all + mcl"
