@@ -714,6 +714,27 @@ replicon เดียวกัน → `diamond makedb` + `diamond blastp` all-vs
 **แก้ล่าสุด** `80df2c6` 2026-12-31 — สร้างใหม่ · `4455553` 2026-12-31 — ลบ
 `--account` ที่ลอกมาจาก `23_plasme_pc.sh`
 
+### `server/23c_plasme_vec_probe.sh`
+**ทำอะไร** วัดว่า `ntseq2vector()` ของ PLASMe **ทิ้ง fragment ไปกี่เปอร์เซ็นต์**
+บนตัวอย่างจาก test ก่อนจ่าย ~115 CPU-ชม. รันทั้ง 378,592 ชิ้น และเป็นตัวทดสอบ
+แผน environment ของขั้นที่เหลือไปในตัว
+**ทำงานยังไง** 3 ขั้น แต่ละขั้นข้ามถ้ามีผลแล้ว: สุ่ม `N` (default 5000) fragment
+จาก `dataset_v3/test.csv` **แบ่งตามสัดส่วน label** `random_state=20261231` เขียนเป็น
+`vec_probe/sub_test.fna` + `.labels.tsv` → เรียก `ntseq2vector()` ของเขาตรง ๆ
+(`vec_len=400`) จับเวลา wall → อ่าน `out/sentence_id.list` เทียบกับที่สุ่มมา
+พิมพ์อัตราที่รอด/หลุด **แยกตาม label และตาม quartile ของความยาว** กับสถิติว่า
+แต่ละประโยคมีโปรตีนกี่ตัวและติด PC กี่ตัว
+**Slurm** cpu / cpu40h / 16 cpu / 64G / 04:00:00 — ไม่มี `--account`
+**ต้องระวัง** **รันใน `$ENV_ML` ไม่ใช่ `$ENV_PLASME`** แล้ว **append**
+`$ENV_PLASME/bin` เข้า PATH เพื่อเอา diamond (append ไม่ใช่ prepend ไม่งั้น python
+ของ `$ENV_PLASME` จะมาบัง) — `$ENV_ML` มี sklearn 1.7.2 และ torch 2.5.1+**cu124**
+จึงไม่ต้องใช้ stub แบบขั้น 3 ของ `23_plasme_pc.sh` · `ntseq2vector()` **เขียนไฟล์
+ข้างอินพุต** (`.0`–`.15`, `.aa`, `.aa.blastp`, `.aa.aa_count`) อินพุตจึงต้องอยู่ใน
+`vec_probe/` ไม่ใช่ในโฟลเดอร์ dataset · ค่าในประโยค: `0` = padding, `1` = มีโปรตีน
+แต่ไม่ติด PC, `>=2` = PC id + 2 · ต้องมี `pc/db/prot.p2a` กับ `prot_db.dmnd`
+จาก `23_plasme_pc.sh` ก่อน · `N=` `SPLIT=` เปลี่ยนได้
+**แก้ล่าสุด** `<pending>` 2026-12-31 — สร้างใหม่
+
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
 **ทำงานยังไง** `analysis/dataset_stats.py` → `analysis/gc_signal.py` (ข้ามได้) →
