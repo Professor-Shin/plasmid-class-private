@@ -733,7 +733,7 @@ replicon เดียวกัน → `diamond makedb` + `diamond blastp` all-vs
 `vec_probe/` ไม่ใช่ในโฟลเดอร์ dataset · ค่าในประโยค: `0` = padding, `1` = มีโปรตีน
 แต่ไม่ติด PC, `>=2` = PC id + 2 · ต้องมี `pc/db/prot.p2a` กับ `prot_db.dmnd`
 จาก `23_plasme_pc.sh` ก่อน · `N=` `SPLIT=` เปลี่ยนได้
-**แก้ล่าสุด** `<pending>` 2026-12-31 — สร้างใหม่
+**แก้ล่าสุด** `01f40f2` 2026-12-31 — สร้างใหม่
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
