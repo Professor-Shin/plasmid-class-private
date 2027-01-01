@@ -755,7 +755,7 @@ replicon เดียวกัน → `diamond makedb` + `diamond blastp` all-vs
 **fragment ที่โปรตีนไม่ติดอะไรใน PC db หายออกจากผลลัพธ์ทั้งชิ้น** ไม่ได้เป็นประโยคว่าง
 job 444803 วัดได้ 1.32% บน test · ค่าในประโยค: `0` = padding, `1` = มีโปรตีนแต่ไม่ติด PC,
 `>=2` = PC id + 2 · ต้องมี `pc/db/prot.p2a` กับ `prot_db.dmnd` ก่อน
-**แก้ล่าสุด** `<pending>` 2027-01-01 — สร้างใหม่
+**แก้ล่าสุด** `7262dc4` 2027-01-01 — สร้างใหม่
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
