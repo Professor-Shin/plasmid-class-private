@@ -735,6 +735,28 @@ replicon เดียวกัน → `diamond makedb` + `diamond blastp` all-vs
 จาก `23_plasme_pc.sh` ก่อน · `N=` `SPLIT=` เปลี่ยนได้
 **แก้ล่าสุด** `01f40f2` 2026-12-31 — สร้างใหม่
 
+### `server/24_plasme_vec.sh`
+**ทำอะไร** แปลง fragment ของเราเป็น "ประโยค" ของ protein-cluster id ซึ่งเป็น input
+จริงที่ transformer ของ PLASMe กิน — **รันทีละชุด** ชุดละหนึ่ง job
+**ทำงานยังไง** 3 ขั้น: ขั้น 1 แยก fasta ของ v3 เป็น 5 ไฟล์ตาม split × label
+(`train_pos` 56,581 · `train_neg` 200,686 · `val_pos` 13,147 · `val_neg` 47,513 ·
+`test` 60,665 รวมสองคลาส เพราะ `predict()` อ่านโฟลเดอร์เดียว) ทำครั้งเดียวแล้วข้าม →
+ขั้น 2 เรียก `ntseq2vector()` ของเขาบน `SET` ที่สั่ง (`vec_len=400`) จับเวลา wall →
+ขั้น 3 รายงานว่าชุดนั้นเข้ารหัสได้กี่ชิ้น หลุดกี่ชิ้น และสถิติความยาวประโยค
+**Slurm** cpu / cpu40h / 16 cpu / 128G / 2-00:00:00 — ไม่มี `--account`
+**ต้องระวัง** **ต้องสั่ง `SET=` เสมอ** ไม่มี default (`:?` จะ fail ทันที) ·
+**รันใน `$ENV_ML` แล้ว append `$ENV_PLASME/bin` เข้า PATH** เอา diamond
+(append ไม่ใช่ prepend) — ไม่ต้องใช้ sklearn stub แบบ `23_plasme_pc.sh` ·
+ขั้น 1 แยก fasta ด้วยการอ่านทีละบรรทัดไม่ใช่ SeqIO เพราะ header เป็น
+`>fragment_00000014` เปล่า ๆ และเขียนลง `.fna.tmp` แล้วค่อย `os.replace`
+**เพราะขั้น 1 ข้ามเมื่อครบทั้งห้าไฟล์** ไฟล์ที่ขาดครึ่งจะถูกนับว่าเสร็จ ·
+`ntseq2vector()` **เขียนไฟล์ข้างอินพุต** (`.0`–`.15`, `.aa`, `.aa.blastp`,
+`.aa.aa_count`) อินพุตจึงอยู่ใน `vec/` ไม่ใช่โฟลเดอร์ dataset ·
+**fragment ที่โปรตีนไม่ติดอะไรใน PC db หายออกจากผลลัพธ์ทั้งชิ้น** ไม่ได้เป็นประโยคว่าง
+job 444803 วัดได้ 1.32% บน test · ค่าในประโยค: `0` = padding, `1` = มีโปรตีนแต่ไม่ติด PC,
+`>=2` = PC id + 2 · ต้องมี `pc/db/prot.p2a` กับ `prot_db.dmnd` ก่อน
+**แก้ล่าสุด** `<pending>` 2027-01-01 — สร้างใหม่
+
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
 **ทำงานยังไง** `analysis/dataset_stats.py` → `analysis/gc_signal.py` (ข้ามได้) →
