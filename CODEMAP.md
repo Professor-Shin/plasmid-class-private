@@ -811,7 +811,7 @@ threshold นั้น · ใช้ `binary_metrics()` กับ `replicon_metri
 สองฝั่งคนละที่มา (BLASTn ไม่ติด กับ ntseq2vector ไม่เจอ PC) · จับ fragment_id ซ้ำ
 และจำนวนแถวหลัง join ไม่ตรง แล้วหยุดทันที · **threshold จูนจาก validation ห้ามจาก
 test** · ต้องรัน `25_plasme_train.sh` ให้จบก่อน ไม่งั้นจะข้ามครึ่งหลังไป
-**แก้ล่าสุด** `<pendingC>` 2027-01-02 — สร้างใหม่
+**แก้ล่าสุด** `5724d70` 2027-01-02 — สร้างใหม่
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
