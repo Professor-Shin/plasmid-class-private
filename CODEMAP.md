@@ -796,6 +796,23 @@ token id จะเลื่อนทั้งกระดาน · `best_state` 
 คาดคือ ~16 นาที ซึ่งเป็น **[เดา]** จาก 9.6 PFLOP ที่สมมติ 10 TFLOPS
 **แก้ล่าสุด** `38eac70` 2027-01-02 — สร้างใหม่
 
+### `analysis/plasme_retrain_vs_stock.py`
+**ทำอะไร** เทียบ PLASMe ที่ retrain บน v3 ของเรา กับ PLASMe ตัวสำเร็จรูป
+บนชุด test เดียวกัน ด้วยกติกาเดียวกัน
+**ทำงานยังไง** อ่าน `dataset_v3/test.csv` เป็นแกน → join
+`baseline/results_v3/predictions_plasme_test.csv` แล้วคิดทั้งสามนโยบายที่เขาแถมมา
+(`pred_high_sensitivity` `pred_balance` `pred_high_precision`) → join
+`model_v3/test.pred.tsv` ของตัว retrain → คิด threshold ที่ดีที่สุด**จาก validation
+เท่านั้น** (`val_pos.pred.tsv` + `val_neg.pred.tsv`) แล้วรายงานทั้งที่ 0.5 และที่
+threshold นั้น · ใช้ `binary_metrics()` กับ `replicon_metrics()` จาก
+`baseline/baselines/metrics.py` ไม่ได้เขียนสูตรใหม่ · พิมพ์อย่างเดียว ไม่เขียนไฟล์
+**ต้องระวัง** **เติม 0.0 ให้ fragment ที่ไม่ถูกรายงานทั้งสองฝั่ง** ตามนโยบาย
+"ไม่ถูกรายงาน = chromosome" แล้ว**พิมพ์จำนวนที่เติมออกมาด้วย** เพราะรูโหว่ของ
+สองฝั่งคนละที่มา (BLASTn ไม่ติด กับ ntseq2vector ไม่เจอ PC) · จับ fragment_id ซ้ำ
+และจำนวนแถวหลัง join ไม่ตรง แล้วหยุดทันที · **threshold จูนจาก validation ห้ามจาก
+test** · ต้องรัน `25_plasme_train.sh` ให้จบก่อน ไม่งั้นจะข้ามครึ่งหลังไป
+**แก้ล่าสุด** `<pendingC>` 2027-01-02 — สร้างใหม่
+
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
 **ทำงานยังไง** `analysis/dataset_stats.py` → `analysis/gc_signal.py` (ข้ามได้) →
