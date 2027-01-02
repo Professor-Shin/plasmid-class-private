@@ -757,6 +757,45 @@ job 444803 วัดได้ 1.32% บน test · ค่าในประโ�
 `>=2` = PC id + 2 · ต้องมี `pc/db/prot.p2a` กับ `prot_db.dmnd` ก่อน
 **แก้ล่าสุด** `7262dc4` 2027-01-01 — สร้างใหม่
 
+### `baseline/plasme_arch/train_plasme.py`
+**ทำอะไร** เทรน transformer ของ PLASMe บนประโยค v3 ของเรา **พร้อมเลือก epoch ที่ดีที่สุด
+ด้วย validation MCC** แทน `train()` ของเขาที่เซฟแค่ epoch สุดท้าย
+**ทำงานยังไง** `load_dir()` อ่าน `sentence.feat` คู่กับ `sentence_id.list` และ
+**ตรวจว่าจำนวนตรงกัน** → ซ้อน train_pos บน train_neg แล้วสร้าง label จากว่ามาจาก
+โฟลเดอร์ไหน (เหมือน `train()` ของเขาเป๊ะ) → `batches()` batch 256 → `Transformer`
+จาก `tools/PLASMe/trans_model.py` ตัวเดียวกับที่เขาใช้ → ลูป 30 epoch เก็บ
+`best_state` ไว้ใน RAM เมื่อ validation MCC ที่ threshold 0.5 ดีขึ้น → เซฟ
+`model.pt` (epoch ที่ดีที่สุด) `last.pt` `history.csv` `val_logit_best.npy`
+`val_id.txt` `summary.json`
+**ต้องระวัง** **ไม่ได้แก้ `train_pc_model.py`** ของเขา เป็นไฟล์แยกเพื่อให้เห็นชัดว่า
+เบี่ยงตรงไหน — สี่ข้อ: 30 epoch (ลายเซ็นเขา 30 แต่ `__main__` เขา 5 ขัดกันเอง) ·
+เลือก best epoch · seed `20270102` (ของเขาไม่ seed) · val loader ไม่ shuffle
+(ของเขา shuffle ซึ่งไม่กระทบตัวเลขแต่ทำให้รันซ้ำไม่เหมือนเดิม) ·
+hyperparameter ที่เหลือ**ตรงกับ `reset_model()` ของเขาทุกตัว** embed 512 ·
+1 layer · 8 head · forward_expansion 4 · dropout 0.1 · max_len 400 · Adam 1e-3 ·
+BCEWithLogitsLoss · pad id 0 · vocab = `len(pc2wordsid) + 2` ·
+**ตรวจว่า `pc2wordsid.dict` ของทั้งห้าชุดเหมือนกัน** ถ้าต่างจะหยุดทันที เพราะ
+token id จะเลื่อนทั้งกระดาน · `best_state` ต้อง `.clone()` เพราะ `state_dict()`
+คืน tensor ตัวจริงที่ `optimizer.step()` รอบถัดไปจะเขียนทับ · MCC ที่ threshold
+ดีที่สุดถูก**รายงานแต่ไม่ใช้เลือก** เพื่อให้ epoch ที่เลือกเป็น epoch ที่ threshold
+ของ PLASMe เองจะเลือก
+**แก้ล่าสุด** `<pendingA>` 2027-01-02 — สร้างใหม่
+
+### `server/25_plasme_train.sh`
+**ทำอะไร** job GPU ที่เทรน PLASMe บน v3 แล้วทำนาย test / val_pos / val_neg
+**ทำงานยังไง** ขั้น 1 เรียก `train_plasme.py` (ของเรา) → ขั้น 2 เรียก
+`predict()` ของเขาตรง ๆ บนสามโฟลเดอร์ ได้ `<set>.pred.tsv` คอลัมน์
+`fragment_id  pred  logit` · ทั้งสองขั้นข้ามถ้ามีผลแล้ว
+**Slurm** gpu / gpu40g / `gpu:7g.40gb:1` / 16 cpu / 60G / 08:00:00 — ไม่มี `--account`
+**ต้องระวัง** **รันใน `$ENV_ML` ไม่ใช่ `$ENV_PLASME`** เพราะ torch ของ `$ENV_PLASME`
+เป็น build `+cpu` · ต้องเรียก `cuaim_modules gpu` ไม่ใช่ `cuaim_modules` เฉย ๆ
+ถึงจะโหลด `$MODULE_CUDA` · ไม่ต้องต่อ PATH ไปหา diamond เพราะขั้นนี้ไม่ใช้ ·
+ต้องมีครบทั้งห้าชุดจาก `24_plasme_vec.sh` ก่อน ตรวจแล้ว fail เร็วถ้าขาด ·
+ผลลงที่ `baseline/plasme_arch/model_v3` เปลี่ยนด้วย `PLASME_TRAIN_OUT=` ·
+`EPOCHS=` เปลี่ยนจำนวนรอบได้ · **เพดาน 8 ชม. เป็นของ QoS `gpu40g`** ส่วนเวลาที่
+คาดคือ ~16 นาที ซึ่งเป็น **[เดา]** จาก 9.6 PFLOP ที่สมมติ 10 TFLOPS
+**แก้ล่าสุด** `<pendingB>` 2027-01-02 — สร้างใหม่
+
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
 **ทำงานยังไง** `analysis/dataset_stats.py` → `analysis/gc_signal.py` (ข้ามได้) →
