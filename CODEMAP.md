@@ -779,7 +779,7 @@ token id จะเลื่อนทั้งกระดาน · `best_state` 
 คืน tensor ตัวจริงที่ `optimizer.step()` รอบถัดไปจะเขียนทับ · MCC ที่ threshold
 ดีที่สุดถูก**รายงานแต่ไม่ใช้เลือก** เพื่อให้ epoch ที่เลือกเป็น epoch ที่ threshold
 ของ PLASMe เองจะเลือก
-**แก้ล่าสุด** `<pendingA>` 2027-01-02 — สร้างใหม่
+**แก้ล่าสุด** `38eac70` 2027-01-02 — สร้างใหม่
 
 ### `server/25_plasme_train.sh`
 **ทำอะไร** job GPU ที่เทรน PLASMe บน v3 แล้วทำนาย test / val_pos / val_neg
@@ -794,7 +794,7 @@ token id จะเลื่อนทั้งกระดาน · `best_state` 
 ผลลงที่ `baseline/plasme_arch/model_v3` เปลี่ยนด้วย `PLASME_TRAIN_OUT=` ·
 `EPOCHS=` เปลี่ยนจำนวนรอบได้ · **เพดาน 8 ชม. เป็นของ QoS `gpu40g`** ส่วนเวลาที่
 คาดคือ ~16 นาที ซึ่งเป็น **[เดา]** จาก 9.6 PFLOP ที่สมมติ 10 TFLOPS
-**แก้ล่าสุด** `<pendingB>` 2027-01-02 — สร้างใหม่
+**แก้ล่าสุด** `38eac70` 2027-01-02 — สร้างใหม่
 
 ### `server/30_report.sh`
 **ทำอะไร** สร้างรายงาน markdown รวมสถิติ dataset, GC-signal และตารางผลทั้ง baseline และ ESM-2
